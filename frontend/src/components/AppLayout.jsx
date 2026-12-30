@@ -1,10 +1,30 @@
 import { useEffect, useState } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
+import { socket } from "../lib/socket";
 import RotatingText from "./RotatingText";
 
 const PILLARS = ["Minimal", "Productive", "Modern", "Collaborative"];
+
+function BellIcon({ size = 18 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+      <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+    </svg>
+  );
+}
 
 function NavIcon({ name }) {
   const props = {
@@ -126,30 +146,61 @@ const NAV_SECTIONS = [
   },
 ];
 
-export default function AppLayout({ children, onQuickCreate }) {
+export default function AppLayout({ children }) {
   const { user, logout } = useAuth();
   const { theme } = useTheme();
   const navigate = useNavigate();
+  const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
-  const [search, setSearch] = useState("");
   const [avatar, setAvatar] = useState(() => localStorage.getItem("workloom_avatar") || "");
+  const [hasUnread, setHasUnread] = useState(() => localStorage.getItem("workloom_unread_inbox") === "1");
   const isLight = theme === "light";
 
   useEffect(() => {
     const syncAvatar = () => setAvatar(localStorage.getItem("workloom_avatar") || "");
+    const syncUnread = () => setHasUnread(localStorage.getItem("workloom_unread_inbox") === "1");
     window.addEventListener("workloom-avatar-updated", syncAvatar);
+    window.addEventListener("workloom-unread-updated", syncUnread);
     window.addEventListener("storage", syncAvatar);
+    window.addEventListener("storage", syncUnread);
     return () => {
       window.removeEventListener("workloom-avatar-updated", syncAvatar);
+      window.removeEventListener("workloom-unread-updated", syncUnread);
       window.removeEventListener("storage", syncAvatar);
+      window.removeEventListener("storage", syncUnread);
     };
   }, []);
 
+  // Clear unread dot automatically when visiting /inbox
+  useEffect(() => {
+    if (location.pathname === "/inbox") {
+      localStorage.setItem("workloom_unread_inbox", "0");
+      setHasUnread(false);
+    }
+  }, [location.pathname]);
+
+  // Show red dot when a new message arrives while NOT on /inbox
+  useEffect(() => {
+    const onNewMessage = (msg) => {
+      const senderId = msg?.sender?._id || msg?.sender;
+      const isFromMe = senderId && user?._id && senderId.toString() === user._id.toString();
+      if (!isFromMe && location.pathname !== "/inbox") {
+        localStorage.setItem("workloom_unread_inbox", "1");
+        setHasUnread(true);
+      }
+    };
+    socket.on("receive_message", onNewMessage);
+    return () => {
+      socket.off("receive_message", onNewMessage);
+    };
+  }, [location.pathname, user]);
+
   const initials = (user?.name || "U").slice(0, 2).toUpperCase();
 
-  const handleSearch = (e) => {
-    e.preventDefault();
-    if (search.trim()) navigate(`/my-tasks?q=${encodeURIComponent(search.trim())}`);
+  const openInbox = () => {
+    localStorage.setItem("workloom_unread_inbox", "0");
+    setHasUnread(false);
+    navigate("/inbox");
   };
 
   return (
@@ -283,13 +334,13 @@ export default function AppLayout({ children, onQuickCreate }) {
       </aside>
 
       <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
-                <header
+        <header
           style={{
             display: "flex",
             alignItems: "center",
-            justifyContent: "space-between",
-            gap: "1rem",
-            padding: "0.85rem 1.5rem",
+            justifyContent: "flex-end",
+            gap: "0.85rem",
+            padding: "0.75rem 1.5rem",
             borderBottom: "1px solid rgba(255,255,255,0.1)",
             backdropFilter: "blur(14px)",
             position: "sticky",
@@ -297,51 +348,46 @@ export default function AppLayout({ children, onQuickCreate }) {
             zIndex: 20,
           }}
         >
-          {/* Left group: Search bar + New Task + Bell */}
-          <div style={{ display: "flex", alignItems: "center", gap: "0.7rem", flex: 1, minWidth: 0 }}>
-            <form onSubmit={handleSearch} style={{ flex: 1, maxWidth: 420 }}>
-              <input
-                className="input"
-                type="search"
-                placeholder="Search tasks, projects, teams, members..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                style={{ width: "100%" }}
+          {/* Bell button right next to Profile with unread red dot */}
+          <button
+            type="button"
+            onClick={openInbox}
+            aria-label={hasUnread ? "Unread messages in Inbox" : "Inbox notifications"}
+            title={hasUnread ? "New unread message — open Inbox" : "Notifications"}
+            style={{
+              position: "relative",
+              width: 38,
+              height: 38,
+              borderRadius: "50%",
+              background: "rgba(255,255,255,0.08)",
+              border: "1px solid rgba(255,255,255,0.16)",
+              color: "inherit",
+              cursor: "pointer",
+              flexShrink: 0,
+              display: "grid",
+              placeItems: "center",
+            }}
+          >
+            <BellIcon size={18} />
+            {hasUnread && (
+              <span
+                aria-label="Unread notification dot"
+                style={{
+                  position: "absolute",
+                  top: 6,
+                  right: 7,
+                  width: 9,
+                  height: 9,
+                  borderRadius: "50%",
+                  background: "#ef4444",
+                  border: "2px solid rgba(24, 15, 45, 0.9)",
+                  boxShadow: "0 0 8px rgba(239, 68, 68, 0.85)",
+                }}
               />
-            </form>
+            )}
+          </button>
 
-            <button
-              type="button"
-              className="btn btn-coral"
-              onClick={() => (onQuickCreate ? onQuickCreate() : navigate("/my-tasks?new=1"))}
-              style={{ flexShrink: 0 }}
-            >
-              + New Task
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigate("/inbox")}
-              aria-label="Notifications"
-              title="Notifications"
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: "50%",
-                background: "rgba(255,255,255,0.08)",
-                border: "1px solid rgba(255,255,255,0.16)",
-                color: "inherit",
-                cursor: "pointer",
-                flexShrink: 0,
-                display: "grid",
-                placeItems: "center",
-              }}
-            >
-              🔔
-            </button>
-          </div>
-
-                    {/* Right: Profile only (Avatar before Name) */}
+          {/* Profile button (Avatar before Name) */}
           <button
             type="button"
             onClick={() => navigate("/settings")}
