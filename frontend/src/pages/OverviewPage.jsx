@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { useAuth } from "../context/AuthContext";
 import AppLayout from "../components/AppLayout";
@@ -13,8 +14,25 @@ const DEMO_ACTIVITY = [
   { text: "Ishita Bose configured team-scoped Inbox routes", time: "1d ago" },
 ];
 
+const isDoneStatus = (status) => ["done", "completed"].includes(String(status || "").toLowerCase());
+const isInProgressStatus = (status) =>
+  ["in-progress", "in_progress", "in progress", "review", "doing"].includes(String(status || "").toLowerCase());
+
+const formatRelativeTime = (dateVal) => {
+  if (!dateVal) return "";
+  const diffMs = Date.now() - new Date(dateVal).getTime();
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  return `${days}d ago`;
+};
+
 export default function OverviewPage() {
   const { user, token } = useAuth();
+  const navigate = useNavigate();
   const isDemo = isDemoUser(user);
 
   const [stats, setStats] = useState({ total: 0, completed: 0, inProgress: 0, overdue: 0, teamsCount: 0, projectsCount: 0 });
@@ -26,35 +44,99 @@ export default function OverviewPage() {
   const authHeaders = activeToken ? { headers: { Authorization: `Bearer ${activeToken}` } } : {};
 
   useEffect(() => {
-    const applyDemo = () => {
-      const done = DEMO_TASKS.filter((t) => ["done", "completed"].includes(t.status)).length;
-      const overdue = DEMO_TASKS.filter((t) => !["done", "completed"].includes(t.status) && new Date(t.dueDate) < new Date()).length;
-      const inProgress = DEMO_TASKS.filter((t) => t.status === "in-progress").length;
+    const computeFromLists = (tasks, teams, projects) => {
+      const now = new Date();
+      const done = tasks.filter((t) => isDoneStatus(t.status)).length;
+      const inProgress = tasks.filter((t) => isInProgressStatus(t.status)).length;
+      const overdue = tasks.filter(
+        (t) => !isDoneStatus(t.status) && t.dueDate && new Date(t.dueDate) < now
+      ).length;
+
       setStats({
-        total: DEMO_TASKS.length,
+        total: tasks.length,
         completed: done,
         inProgress,
         overdue,
-        teamsCount: DEMO_TEAMS.length,
-        projectsCount: DEMO_PROJECTS.length,
+        teamsCount: teams.length,
+        projectsCount: projects.length,
       });
-      setRecentTasks(DEMO_TASKS.slice(0, 5));
-      setRecentActivity(DEMO_ACTIVITY);
+
+      const sortedTasks = [...tasks].sort(
+        (a, b) => new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0)
+      );
+      setRecentTasks(sortedTasks.slice(0, 5));
+
+      const activity = [];
+      sortedTasks.slice(0, 3).forEach((t) => {
+        const who = t.assignee?.name || user?.name || "You";
+        const verb = isDoneStatus(t.status) ? "completed" : "updated";
+        activity.push({
+          text: `${who} ${verb} '${t.title}'`,
+          time: formatRelativeTime(t.updatedAt || t.createdAt),
+        });
+      });
+      projects.slice(0, 2).forEach((p) => {
+        activity.push({
+          text: `Project '${p.name}' is ${String(p.status || "active").replace("_", " ")}`,
+          time: formatRelativeTime(p.updatedAt || p.createdAt),
+        });
+      });
+      if (teams.length > 0) {
+        activity.push({
+          text: `Connected to team '${teams[0].name}'`,
+          time: formatRelativeTime(teams[0].updatedAt || teams[0].createdAt),
+        });
+      }
+
+      setRecentActivity(activity.slice(0, 5));
     };
 
     if (isDemo) {
-      applyDemo();
+      computeFromLists(DEMO_TASKS, DEMO_TEAMS, DEMO_PROJECTS);
+      setRecentActivity(DEMO_ACTIVITY);
       return;
     }
 
-    axios
-      .get(`${API}/overview`, authHeaders)
-      .then((res) => {
-        if (res.data?.stats) setStats(res.data.stats);
-        setRecentTasks(Array.isArray(res.data?.recentTasks) ? res.data.recentTasks : []);
-        setRecentActivity(Array.isArray(res.data?.recentActivity) ? res.data.recentActivity : []);
-      })
-      .catch((err) => setError(err.response?.data?.message || ""));
+    const loadLocalProjects = () => {
+      try {
+        return JSON.parse(localStorage.getItem("workloom_projects") || "[]");
+      } catch {
+        return [];
+      }
+    };
+
+    Promise.allSettled([
+      axios.get(`${API}/tasks`, authHeaders),
+      axios.get(`${API}/teams`, authHeaders),
+      axios.get(`${API}/projects`, authHeaders),
+    ]).then(([tasksRes, teamsRes, projectsRes]) => {
+      const tasks =
+        tasksRes.status === "fulfilled"
+          ? Array.isArray(tasksRes.value.data)
+            ? tasksRes.value.data
+            : tasksRes.value.data?.tasks || []
+          : [];
+
+      const teams =
+        teamsRes.status === "fulfilled"
+          ? Array.isArray(teamsRes.value.data)
+            ? teamsRes.value.data
+            : teamsRes.value.data?.teams || []
+          : [];
+
+      const apiProjects =
+        projectsRes.status === "fulfilled"
+          ? Array.isArray(projectsRes.value.data)
+            ? projectsRes.value.data
+            : projectsRes.value.data?.projects || []
+          : [];
+
+      const localProjects = loadLocalProjects();
+      const projects = apiProjects.length > 0 ? apiProjects : localProjects;
+
+      setError("");
+      computeFromLists(tasks, teams, projects);
+    });
   }, [isDemo]);
 
   const progress = stats.total > 0 ? Math.round((stats.completed / stats.total) * 100) : 0;
@@ -72,19 +154,35 @@ export default function OverviewPage() {
         {error && <div className="alert alert-error">{error}</div>}
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "1rem" }}>
-          <div className="glass-panel" style={{ padding: "1.25rem", borderTop: "3px solid #a855f7" }}>
+          <div
+            className="glass-panel"
+            onClick={() => navigate("/my-tasks")}
+            style={{ padding: "1.25rem", borderTop: "3px solid #a855f7", cursor: "pointer" }}
+          >
             <div style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>Total Tasks</div>
             <div style={{ fontSize: "2rem", fontWeight: 800, marginTop: "0.25rem" }}>{stats.total}</div>
           </div>
-          <div className="glass-panel" style={{ padding: "1.25rem", borderTop: "3px solid #34d399" }}>
+          <div
+            className="glass-panel"
+            onClick={() => navigate("/my-tasks")}
+            style={{ padding: "1.25rem", borderTop: "3px solid #34d399", cursor: "pointer" }}
+          >
             <div style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>Completed</div>
             <div style={{ fontSize: "2rem", fontWeight: 800, marginTop: "0.25rem" }}>{stats.completed}</div>
           </div>
-          <div className="glass-panel" style={{ padding: "1.25rem", borderTop: "3px solid #60a5fa" }}>
+          <div
+            className="glass-panel"
+            onClick={() => navigate("/my-tasks")}
+            style={{ padding: "1.25rem", borderTop: "3px solid #60a5fa", cursor: "pointer" }}
+          >
             <div style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>In Progress</div>
             <div style={{ fontSize: "2rem", fontWeight: 800, marginTop: "0.25rem" }}>{stats.inProgress}</div>
           </div>
-          <div className="glass-panel" style={{ padding: "1.25rem", borderTop: "3px solid #f87171" }}>
+          <div
+            className="glass-panel"
+            onClick={() => navigate("/my-tasks")}
+            style={{ padding: "1.25rem", borderTop: "3px solid #f87171", cursor: "pointer" }}
+          >
             <div style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>Overdue</div>
             <div style={{ fontSize: "2rem", fontWeight: 800, marginTop: "0.25rem" }}>{stats.overdue}</div>
           </div>
@@ -110,6 +208,7 @@ export default function OverviewPage() {
                 {recentTasks.map((t) => (
                   <div
                     key={t._id || t.title}
+                    onClick={() => navigate("/my-tasks")}
                     style={{
                       display: "flex",
                       justifyContent: "space-between",
@@ -117,6 +216,7 @@ export default function OverviewPage() {
                       gap: "0.75rem",
                       padding: "0.65rem 0.85rem",
                       borderRadius: 10,
+                      cursor: "pointer",
                       background: "rgba(255,255,255,0.05)",
                       border: "1px solid rgba(255,255,255,0.08)",
                     }}
@@ -136,8 +236,8 @@ export default function OverviewPage() {
                         textTransform: "uppercase",
                         padding: "0.18rem 0.55rem",
                         borderRadius: 999,
-                        background: ["done", "completed"].includes(t.status) ? "rgba(52,211,153,0.2)" : "rgba(96,165,250,0.2)",
-                        color: ["done", "completed"].includes(t.status) ? "#6ee7b7" : "#93c5fd",
+                        background: isDoneStatus(t.status) ? "rgba(52,211,153,0.2)" : "rgba(96,165,250,0.2)",
+                        color: isDoneStatus(t.status) ? "#6ee7b7" : "#93c5fd",
                         whiteSpace: "nowrap",
                       }}
                     >
@@ -151,11 +251,17 @@ export default function OverviewPage() {
 
           <div className="glass-panel" style={{ padding: "1.35rem", display: "grid", gap: "0.9rem", alignContent: "start" }}>
             <div style={{ fontWeight: 700, fontSize: "1rem" }}>Workspace Summary</div>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.86rem" }}>
+            <div
+              onClick={() => navigate("/teams")}
+              style={{ display: "flex", justifyContent: "space-between", fontSize: "0.86rem", cursor: "pointer" }}
+            >
               <span style={{ color: "var(--text-muted)" }}>Active Teams</span>
               <strong>{stats.teamsCount}</strong>
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.86rem" }}>
+            <div
+              onClick={() => navigate("/projects")}
+              style={{ display: "flex", justifyContent: "space-between", fontSize: "0.86rem", cursor: "pointer" }}
+            >
               <span style={{ color: "var(--text-muted)" }}>Active Projects</span>
               <strong>{stats.projectsCount}</strong>
             </div>
@@ -168,7 +274,7 @@ export default function OverviewPage() {
                 {recentActivity.map((a, i) => (
                   <div key={i} style={{ fontSize: "0.8rem", lineHeight: 1.4, borderBottom: "1px solid rgba(255,255,255,0.08)", paddingBottom: "0.45rem" }}>
                     <div>{a.text || a.message}</div>
-                    <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>{a.time || ""}</div>
+                    {a.time && <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>{a.time}</div>}
                   </div>
                 ))}
               </div>
