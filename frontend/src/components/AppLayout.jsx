@@ -149,7 +149,7 @@ export default function AppLayout({ children, onQuickCreate }) {
 
   const handleSearch = (e) => {
     e.preventDefault();
-    if (search.trim()) navigate(`/search?q=${encodeURIComponent(search.trim())}`);
+    if (search.trim()) navigate(`/my-tasks?q=${encodeURIComponent(search.trim())}`);
   };
 
   return (
@@ -313,7 +313,7 @@ export default function AppLayout({ children, onQuickCreate }) {
             <button
               type="button"
               className="btn btn-coral"
-              onClick={onQuickCreate}
+              onClick={() => (onQuickCreate ? onQuickCreate() : navigate("/my-tasks?new=1"))}
               style={{ flexShrink: 0 }}
             >
               + New Task
