@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import axios from "axios";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
@@ -6,60 +7,134 @@ import AppLayout from "../components/AppLayout";
 import { DEMO_TASKS, isDemoUser } from "../data/demoData";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+const DEMO_STORAGE_KEY = "workloom_demo_my_tasks";
 
 export default function MyTasksPage() {
   const { user, token } = useAuth();
   const { theme } = useTheme();
+  const [searchParams, setSearchParams] = useSearchParams();
   const isLight = theme === "light";
   const isDemo = isDemoUser(user);
+  const inputRef = useRef(null);
 
   const [tasks, setTasks] = useState([]);
   const [title, setTitle] = useState("");
   const [priority, setPriority] = useState("medium");
   const [dueDate, setDueDate] = useState("");
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const searchQuery = (searchParams.get("q") || "").trim().toLowerCase();
 
   const activeToken = token || localStorage.getItem("token");
   const authHeaders = activeToken ? { headers: { Authorization: `Bearer ${activeToken}` } } : {};
 
   useEffect(() => {
+    if (searchParams.get("new") === "1" && inputRef.current) {
+      inputRef.current.focus();
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
     if (isDemo) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(DEMO_STORAGE_KEY) || "null");
+        if (Array.isArray(saved) && saved.length > 0) {
+          setTasks(saved);
+          return;
+        }
+      } catch {
+        // ignore storage errors
+      }
       setTasks(DEMO_TASKS.slice(0, 9));
       return;
     }
+
     axios
       .get(`${API}/tasks`, authHeaders)
       .then((res) => setTasks(Array.isArray(res.data) ? res.data : res.data?.tasks || []))
       .catch(() => setTasks([]));
   }, [isDemo]);
 
+  const saveDemoTasks = (nextTasks) => {
+    setTasks(nextTasks);
+    try {
+      localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(nextTasks));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
   const addTask = async (e) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    setError("");
+    const trimmed = title.trim();
+    if (!trimmed) {
+      setError("Please enter a task title first.");
+      return;
+    }
+
     if (isDemo) {
-      setTasks((prev) => [
-        { _id: `demo-${Date.now()}`, title: title.trim(), status: "todo", priority, dueDate: dueDate || undefined, assignee: user },
-        ...prev,
-      ]);
+      const newDemoTask = {
+        _id: `demo-${Date.now()}`,
+        title: trimmed,
+        status: "todo",
+        priority,
+        dueDate: dueDate || undefined,
+        assignee: user,
+      };
+      saveDemoTasks([newDemoTask, ...tasks]);
       setTitle("");
       setDueDate("");
       return;
     }
+
+    setSubmitting(true);
     try {
-      const res = await axios.post(`${API}/tasks`, { title: title.trim(), priority, status: "todo", dueDate: dueDate || undefined }, authHeaders);
-      setTasks((prev) => [res.data, ...prev]);
+      const res = await axios.post(
+        `${API}/tasks`,
+        {
+          title: trimmed,
+          priority,
+          status: "todo",
+          dueDate: dueDate || undefined,
+        },
+        authHeaders
+      );
+      const created = res.data?.task || res.data;
+      setTasks((prev) => [created, ...prev]);
       setTitle("");
       setDueDate("");
-    } catch {
-      // ignore
+    } catch (err) {
+      const msg =
+        err.response?.data?.message ||
+        err.response?.data?.error ||
+        err.message ||
+        "Could not create task. Please try again.";
+      setError(msg);
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const moveTask = (task, nextStatus) => {
-    setTasks((prev) => prev.map((t) => (t._id === task._id ? { ...t, status: nextStatus } : t)));
-    if (!isDemo) {
-      axios.patch(`${API}/tasks/${task._id}`, { status: nextStatus }, authHeaders).catch(() => null);
+    const updated = tasks.map((t) => (t._id === task._id ? { ...t, status: nextStatus } : t));
+    if (isDemo) {
+      saveDemoTasks(updated);
+      return;
     }
+    setTasks(updated);
+    axios.patch(`${API}/tasks/${task._id}`, { status: nextStatus }, authHeaders).catch(() => null);
   };
+
+  const filteredTasks = searchQuery
+    ? tasks.filter(
+        (t) =>
+          (t.title || "").toLowerCase().includes(searchQuery) ||
+          (t.priority || "").toLowerCase().includes(searchQuery) ||
+          (t.status || "").toLowerCase().includes(searchQuery)
+      )
+    : tasks;
 
   const glassSelectStyle = {
     background: isLight ? "rgba(255, 255, 255, 0.35)" : "rgba(255, 255, 255, 0.08)",
@@ -87,20 +162,38 @@ export default function MyTasksPage() {
   ];
 
   return (
-    <AppLayout>
+    <AppLayout onQuickCreate={() => inputRef.current?.focus()}>
       <div style={{ display: "grid", gap: "1.25rem" }}>
-        <div>
-          <h1 style={{ margin: 0, fontSize: "1.8rem", fontWeight: 800 }}>My Tasks</h1>
-          <div style={{ fontSize: "0.84rem", color: "var(--text-muted)" }}>{tasks.length} tasks total</div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: "0.5rem" }}>
+          <div>
+            <h1 style={{ margin: 0, fontSize: "1.8rem", fontWeight: 800 }}>My Tasks</h1>
+            <div style={{ fontSize: "0.84rem", color: "var(--text-muted)" }}>
+              {filteredTasks.length} tasks {searchQuery ? `matching "${searchParams.get("q")}"` : "total"}
+            </div>
+          </div>
+          {searchQuery && (
+            <button
+              type="button"
+              className="btn"
+              style={{ fontSize: "0.78rem", padding: "0.35rem 0.7rem" }}
+              onClick={() => setSearchParams({})}
+            >
+              Clear search
+            </button>
+          )}
         </div>
 
         <form onSubmit={addTask} className="glass-panel" style={{ padding: "0.85rem", display: "flex", gap: "0.65rem", flexWrap: "wrap", alignItems: "center" }}>
           <input
+            ref={inputRef}
             className="input"
             style={{ flex: "1 1 240px" }}
             placeholder="Add a new task..."
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              if (error) setError("");
+            }}
           />
           <select
             className="input"
@@ -120,12 +213,25 @@ export default function MyTasksPage() {
             value={dueDate}
             onChange={(e) => setDueDate(e.target.value)}
           />
-          <button type="submit" className="btn btn-coral" style={{ borderRadius: "50%", width: 40, height: 40, padding: 0, fontSize: "1.2rem" }}>+</button>
+          <button
+            type="submit"
+            disabled={submitting}
+            className="btn btn-coral"
+            style={{ borderRadius: "50%", width: 40, height: 40, padding: 0, fontSize: "1.2rem", cursor: submitting ? "wait" : "pointer" }}
+          >
+            +
+          </button>
         </form>
+
+        {error && (
+          <div style={{ padding: "0.65rem 0.9rem", borderRadius: 10, background: "rgba(239,68,68,0.18)", border: "1px solid rgba(248,113,113,0.45)", color: "#fecaca", fontSize: "0.84rem" }}>
+            {error}
+          </div>
+        )}
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "1rem" }}>
           {columns.map((col) => {
-            const items = tasks.filter((t) => (col.key === "done" ? ["done", "completed"].includes(t.status) : t.status === col.key));
+            const items = filteredTasks.filter((t) => (col.key === "done" ? ["done", "completed"].includes(t.status) : t.status === col.key));
             return (
               <div key={col.key} className="glass-panel" style={{ padding: "1.1rem", borderTop: `3px solid ${col.border}`, display: "grid", gap: "0.75rem", alignContent: "start" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
