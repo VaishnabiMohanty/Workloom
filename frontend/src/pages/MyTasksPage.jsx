@@ -9,6 +9,28 @@ import { DEMO_TASKS, isDemoUser } from "../data/demoData";
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 const DEMO_STORAGE_KEY = "workloom_demo_my_tasks";
 
+function TrashIcon() {
+  return (
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 6h18" />
+      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+      <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+      <line x1="10" y1="11" x2="10" y2="17" />
+      <line x1="14" y1="11" x2="14" y2="17" />
+    </svg>
+  );
+}
+
 export default function MyTasksPage() {
   const { user, token } = useAuth();
   const { theme } = useTheme();
@@ -62,7 +84,6 @@ export default function MyTasksPage() {
       .then((res) => {
         const list = Array.isArray(res.data) ? res.data : res.data?.teams || [];
         setTeams(list);
-        if (list.length > 0) setTeamId(list[0]._id);
       })
       .catch(() => setTeams([]));
   }, [isDemo]);
@@ -100,20 +121,16 @@ export default function MyTasksPage() {
       return;
     }
 
-    
-
     setSubmitting(true);
     try {
-      const res = await axios.post(
-        `${API}/tasks`,
-        {
-          title: trimmed,
-          ...(teamId ? { teamId } : {}),`n          priority,
-          status: "todo",
-          dueDate: dueDate || undefined,
-        },
-        authHeaders
-      );
+      const payload = {
+        title: trimmed,
+        priority,
+        status: "todo",
+        dueDate: dueDate || undefined,
+        ...(teamId ? { teamId } : {}),
+      };
+      const res = await axios.post(`${API}/tasks`, payload, authHeaders);
       const created = res.data?.task || res.data;
       setTasks((prev) => [created, ...prev]);
       setTitle("");
@@ -130,7 +147,7 @@ export default function MyTasksPage() {
     }
   };
 
-    const moveTask = (task, nextStatus) => {
+  const moveTask = (task, nextStatus) => {
     const updated = tasks.map((t) => (t._id === task._id ? { ...t, status: nextStatus } : t));
     if (isDemo) {
       saveDemoTasks(updated);
@@ -220,12 +237,14 @@ export default function MyTasksPage() {
               if (error) setError("");
             }}
           />
-          {!isDemo && (`n            <select
+          {!isDemo && (
+            <select
               className="input"
-              style={{ ...glassSelectStyle, width: 150, padding: "0.55rem 0.7rem", fontSize: "0.85rem" }}
+              style={{ ...glassSelectStyle, width: 170, padding: "0.55rem 0.7rem", fontSize: "0.85rem" }}
               value={teamId}
-              onChange={(e) =>`n              <option value="" style={optionStyle}>Personal (no team)</option> setTeamId(e.target.value)}
+              onChange={(e) => setTeamId(e.target.value)}
             >
+              <option value="" style={optionStyle}>No team (Personal)</option>
               {teams.map((tm) => (
                 <option key={tm._id} value={tm._id} style={optionStyle}>
                   {tm.name}
@@ -284,7 +303,27 @@ export default function MyTasksPage() {
                 ) : (
                   items.map((t) => (
                     <div key={t._id} style={{ padding: "0.8rem", borderRadius: 12, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)", display: "grid", gap: "0.45rem" }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}><div style={{ fontSize: "0.88rem", fontWeight: 600 }}>{t.title}</div><button type="button" onClick={() => deleteTask(t)} title="Delete task" aria-label="Delete task" style={{ background: "transparent", border: "none", color: "#fca5a5", cursor: "pointer", padding: "0.15rem 0.25rem", fontSize: "0.9rem", lineHeight: 1, flexShrink: 0 }}>🗑</button></div>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.5rem" }}>
+                        <div style={{ fontSize: "0.88rem", fontWeight: 600 }}>{t.title}</div>
+                        <button
+                          type="button"
+                          onClick={() => deleteTask(t)}
+                          title="Delete task"
+                          aria-label="Delete task"
+                          style={{
+                            background: "transparent",
+                            border: "none",
+                            color: "#fca5a5",
+                            cursor: "pointer",
+                            padding: "0.15rem",
+                            display: "grid",
+                            placeItems: "center",
+                            flexShrink: 0,
+                          }}
+                        >
+                          <TrashIcon />
+                        </button>
+                      </div>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.4rem", fontSize: "0.72rem", color: "var(--text-muted)" }}>
                         <span style={{ textTransform: "capitalize" }}>{t.priority || "medium"}</span>
                         {t.dueDate && <span>Due {new Date(t.dueDate).toLocaleDateString()}</span>}
