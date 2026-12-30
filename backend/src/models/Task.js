@@ -18,6 +18,7 @@ const taskSchema = new mongoose.Schema(
       enum: ["todo", "in-progress", "done"],
       default: "todo",
     },
+    priority: { type: String, enum: ["low", "medium", "high", "urgent"], default: "medium" },
     // Vertical position inside its Kanban column (used in Phase 5)
     order: {
       type: Number,
@@ -30,7 +31,7 @@ const taskSchema = new mongoose.Schema(
     team: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Team",
-      required: true,
+      required: false, default: null,
     },
     assignee: {
       type: mongoose.Schema.Types.ObjectId,
