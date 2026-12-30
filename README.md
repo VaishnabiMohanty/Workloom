@@ -5,7 +5,7 @@
 A modern, glassmorphism-styled team workspace built with the **MERN stack** (MongoDB, Express, React/Vite, Node.js) and **Socket.io**.
 
 ## Live Demo
-- **Frontend:** *(Add your Vercel URL here after deploying)*
+- **Frontend:** https://workloom-rosy.vercel.app
 - **Demo Account:** Click **Try Live Demo** on the login page (or use `demo@workloom.app` / `demo1234`)
 
 ## Key Features
