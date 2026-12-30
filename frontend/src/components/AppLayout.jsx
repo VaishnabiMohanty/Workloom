@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { socket } from "../lib/socket";
 import RotatingText from "./RotatingText";
+import { isDemoUser } from "../data/demoData";
 
 const PILLARS = ["Minimal", "Productive", "Modern", "Collaborative"];
 
@@ -152,12 +153,19 @@ export default function AppLayout({ children }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
-  const [avatar, setAvatar] = useState(() => localStorage.getItem("workloom_avatar") || "");
+  const isDemo = isDemoUser(user);
+  const avatarKey = !isDemo && (user?._id || user?.email)
+    ? `workloom_avatar_${user._id || user.email}`
+    : null;
+  const readAvatar = () => (avatarKey ? localStorage.getItem(avatarKey) || "" : "");
+
+  const [avatar, setAvatar] = useState(readAvatar);
   const [hasUnread, setHasUnread] = useState(() => localStorage.getItem("workloom_unread_inbox") === "1");
   const isLight = theme === "light";
 
   useEffect(() => {
-    const syncAvatar = () => setAvatar(localStorage.getItem("workloom_avatar") || "");
+    setAvatar(readAvatar());
+    const syncAvatar = () => setAvatar(readAvatar());
     const syncUnread = () => setHasUnread(localStorage.getItem("workloom_unread_inbox") === "1");
     window.addEventListener("workloom-avatar-updated", syncAvatar);
     window.addEventListener("workloom-unread-updated", syncUnread);
@@ -169,7 +177,7 @@ export default function AppLayout({ children }) {
       window.removeEventListener("storage", syncAvatar);
       window.removeEventListener("storage", syncUnread);
     };
-  }, []);
+  }, [avatarKey]);
 
   // Clear unread dot automatically when visiting /inbox
   useEffect(() => {
