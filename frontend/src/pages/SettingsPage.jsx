@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import AppLayout from "../components/AppLayout";
+import { isDemoUser } from "../data/demoData";
 
 function ChevronIcon({ open }) {
   return (
@@ -63,7 +64,9 @@ export default function SettingsPage() {
   const [department, setDepartment] = useState(savedProfile.department || "");
   const [location, setLocation] = useState(savedProfile.location || "");
   const [bio, setBio] = useState(savedProfile.bio || localStorage.getItem("workloom_bio") || "");
-  const [avatar, setAvatar] = useState(() => localStorage.getItem("workloom_avatar") || "");
+  const isDemo = isDemoUser(user);
+  const avatarKey = !isDemo && (user?._id || user?.email) ? `workloom_avatar_${user._id || user.email}` : null;
+  const [avatar, setAvatar] = useState(() => (avatarKey ? localStorage.getItem(avatarKey) || "" : ""));
   const [profileMsg, setProfileMsg] = useState("");
 
   // Preferences state
@@ -121,7 +124,9 @@ export default function SettingsPage() {
     reader.onload = () => {
       const dataUrl = reader.result;
       setAvatar(dataUrl);
-      localStorage.setItem("workloom_avatar", dataUrl);
+      if (avatarKey) localStorage.setItem(avatarKey, dataUrl);
+      if (avatarKey) localStorage.removeItem(avatarKey);
+    localStorage.removeItem("workloom_avatar");
       notifyAvatarUpdate();
       setProfileMsg("Profile picture updated!");
       setTimeout(() => setProfileMsg(""), 2500);
@@ -131,6 +136,7 @@ export default function SettingsPage() {
 
   const removeAvatar = () => {
     setAvatar("");
+    if (avatarKey) localStorage.removeItem(avatarKey);
     localStorage.removeItem("workloom_avatar");
     notifyAvatarUpdate();
     if (fileInputRef.current) fileInputRef.current.value = "";
