@@ -1,7 +1,7 @@
 import Team from "../models/Team.js";
 import User from "../models/User.js";
 
-// POST /api/teams (admin only)
+// POST /api/teams (any authenticated user: admin or member working independently)
 export const createTeam = async (req, res) => {
   try {
     const { name } = req.body;
@@ -15,6 +15,7 @@ export const createTeam = async (req, res) => {
       members: [req.user._id], // Creator is automatically a member
     });
 
+    await team.populate("owner", "name email role");
     await team.populate("members", "name email role");
     res.status(201).json(team);
   } catch (error) {
@@ -22,11 +23,16 @@ export const createTeam = async (req, res) => {
   }
 };
 
-// GET /api/teams (returns only teams the logged-in user belongs to)
+// GET /api/teams (returns teams where logged-in user is owner OR member)
 export const getMyTeams = async (req, res) => {
   try {
-    const teams = await Team.find({ members: req.user._id })
-      .populate("owner", "name email")
+    const query =
+      req.user.role === "admin"
+        ? { $or: [{ owner: req.user._id }, { members: req.user._id }] }
+        : { $or: [{ owner: req.user._id }, { members: req.user._id }] };
+
+    const teams = await Team.find(query)
+      .populate("owner", "name email role")
       .populate("members", "name email role")
       .sort({ createdAt: -1 });
 
@@ -36,22 +42,26 @@ export const getMyTeams = async (req, res) => {
   }
 };
 
-// POST /api/teams/:teamId/members (admin & team owner only)
+// POST /api/teams/:teamId/members (admin OR team owner)
 export const addMember = async (req, res) => {
   try {
-    const { email } = req.body;
+    const { email, userId } = req.body;
     const team = await Team.findById(req.params.teamId);
 
     if (!team) {
       return res.status(404).json({ message: "Team not found" });
     }
 
-    // Server-side check: only the team owner (admin) can add members
-    if (team.owner.toString() !== req.user._id.toString()) {
-      return res.status(403).json({ message: "Forbidden: only the team owner can add members" });
+    const isOwner = team.owner.toString() === req.user._id.toString();
+    const isAdmin = req.user.role === "admin";
+    if (!isOwner && !isAdmin) {
+      return res.status(403).json({ message: "Forbidden: only an admin or team owner can add members" });
     }
 
-    const userToAdd = await User.findOne({ email: email?.toLowerCase().trim() });
+    const userToAdd = userId
+      ? await User.findById(userId)
+      : await User.findOne({ email: email?.toLowerCase().trim() });
+
     if (!userToAdd) {
       return res.status(404).json({ message: "No user found with that email" });
     }
@@ -62,6 +72,7 @@ export const addMember = async (req, res) => {
 
     team.members.push(userToAdd._id);
     await team.save();
+    await team.populate("owner", "name email role");
     await team.populate("members", "name email role");
 
     res.json(team);

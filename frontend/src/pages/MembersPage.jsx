@@ -1,23 +1,38 @@
 import { useEffect, useState } from "react";
 import axios from "axios";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import AppLayout from "../components/AppLayout";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
 export default function MembersPage() {
   const { user, token } = useAuth();
+  const { theme } = useTheme();
+  const isLight = theme === "light";
+
   const [members, setMembers] = useState([]);
+  const [teams, setTeams] = useState([]);
+  const [selectedTeamId, setSelectedTeamId] = useState("");
   const [q, setQ] = useState("");
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
   const activeToken = token || localStorage.getItem("token");
   const authHeaders = activeToken ? { headers: { Authorization: `Bearer ${activeToken}` } } : {};
 
   const load = async (query = "") => {
     try {
-      const res = await axios.get(`${API}/members?q=${encodeURIComponent(query)}`, authHeaders);
-      setMembers(res.data || []);
+      const [mRes, tRes] = await Promise.all([
+        axios.get(`${API}/members?q=${encodeURIComponent(query)}`, authHeaders),
+        axios.get(`${API}/teams`, authHeaders),
+      ]);
+      setMembers(mRes.data || []);
+      const teamList = Array.isArray(tRes.data) ? tRes.data : [];
+      setTeams(teamList);
+      if (!selectedTeamId && teamList.length > 0) {
+        setSelectedTeamId(teamList[0]._id);
+      }
     } catch (err) {
       setError(err.response?.data?.message || "Access restricted to Admins and Team Leads.");
     }
@@ -28,23 +43,95 @@ export default function MembersPage() {
   }, [q]);
 
   const updateRole = async (id, role) => {
+    setError("");
+    setSuccess("");
     try {
       await axios.patch(`${API}/members/${id}/role`, { role }, authHeaders);
+      setSuccess("Member role updated.");
       load(q);
     } catch (err) {
       setError(err.response?.data?.message || "Could not update role.");
     }
   };
 
+  const addMemberToTeam = async (member) => {
+    setError("");
+    setSuccess("");
+    if (!selectedTeamId) {
+      setError("Please select a team first (or create one on the Teams page).");
+      return;
+    }
+    try {
+      await axios.post(
+        `${API}/teams/${selectedTeamId}/members`,
+        { email: member.email, userId: member._id },
+        authHeaders
+      );
+      const teamName = teams.find((t) => t._id === selectedTeamId)?.name || "team";
+      setSuccess(`${member.name} added to ${teamName}.`);
+      load(q);
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not add member to team.");
+    }
+  };
+
+  const optionStyle = {
+    backgroundColor: isLight ? "#efe9ff" : "#1c1233",
+    color: isLight ? "#1e1b4b" : "#f5f3ff",
+  };
+
+  const isMemberInSelectedTeam = (memberId) => {
+    const team = teams.find((t) => t._id === selectedTeamId);
+    if (!team) return false;
+    return (team.members || []).some((m) => (m._id || m) === memberId);
+  };
+
   return (
     <AppLayout>
       <div style={{ display: "grid", gap: "1.25rem" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem" }}>
-          <h1 style={{ margin: 0, fontSize: "1.6rem", fontWeight: 700 }}>Members</h1>
-          <input className="input" placeholder="Search name or email..." value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 280 }} />
+          <div>
+            <h1 style={{ margin: 0, fontSize: "1.6rem", fontWeight: 700 }}>Members</h1>
+            <div style={{ fontSize: "0.84rem", color: "var(--text-muted)" }}>
+              Manage roles and add existing users to your teams.
+            </div>
+          </div>
+
+          <div style={{ display: "flex", gap: "0.65rem", flexWrap: "wrap", alignItems: "center" }}>
+            {user?.role === "admin" && teams.length > 0 && (
+              <select
+                className="input"
+                value={selectedTeamId}
+                onChange={(e) => setSelectedTeamId(e.target.value)}
+                style={{ width: 190, colorScheme: isLight ? "light" : "dark" }}
+              >
+                {teams.map((t) => (
+                  <option key={t._id} value={t._id} style={optionStyle}>
+                    Team: {t.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <input
+              className="input"
+              placeholder="Search name or email..."
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              style={{ maxWidth: 260 }}
+            />
+          </div>
         </div>
 
-        {error && <div className="alert alert-error">{error}</div>}
+        {error && (
+          <div style={{ padding: "0.65rem 0.9rem", borderRadius: 10, background: "rgba(239,68,68,0.18)", border: "1px solid rgba(248,113,113,0.45)", color: "#fecaca", fontSize: "0.84rem" }}>
+            {error}
+          </div>
+        )}
+        {success && (
+          <div style={{ padding: "0.65rem 0.9rem", borderRadius: 10, background: "rgba(52,211,153,0.18)", border: "1px solid rgba(52,211,153,0.45)", color: "#a7f3d0", fontSize: "0.84rem" }}>
+            {success}
+          </div>
+        )}
 
         <div className="glass-panel" style={{ padding: "1rem", overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.88rem" }}>
@@ -54,27 +141,52 @@ export default function MembersPage() {
                 <th style={{ padding: "0.65rem" }}>Email</th>
                 <th style={{ padding: "0.65rem" }}>Role</th>
                 <th style={{ padding: "0.65rem" }}>Status</th>
+                {user?.role === "admin" && <th style={{ padding: "0.65rem" }}>Team Action</th>}
               </tr>
             </thead>
             <tbody>
-              {members.map((m) => (
-                <tr key={m._id} style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
-                  <td style={{ padding: "0.65rem", fontWeight: 600 }}>{m.name}</td>
-                  <td style={{ padding: "0.65rem", color: "var(--text-muted)" }}>{m.email}</td>
-                  <td style={{ padding: "0.65rem" }}>
-                    {user?.role === "admin" ? (
-                      <select className="input" value={m.role} onChange={(e) => updateRole(m._id, e.target.value)}>
-                        <option value="admin">Admin</option>
-                        <option value="team_lead">Team Lead</option>
-                        <option value="member">Member</option>
-                      </select>
-                    ) : (
-                      <span style={{ textTransform: "capitalize" }}>{m.role.replace("_", " ")}</span>
+              {members.map((m) => {
+                const alreadyInTeam = isMemberInSelectedTeam(m._id);
+                return (
+                  <tr key={m._id} style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+                    <td style={{ padding: "0.65rem", fontWeight: 600 }}>{m.name}</td>
+                    <td style={{ padding: "0.65rem", color: "var(--text-muted)" }}>{m.email}</td>
+                    <td style={{ padding: "0.65rem" }}>
+                      {user?.role === "admin" ? (
+                        <select
+                          className="input"
+                          value={m.role}
+                          onChange={(e) => updateRole(m._id, e.target.value)}
+                          style={{ colorScheme: isLight ? "light" : "dark" }}
+                        >
+                          <option value="admin" style={optionStyle}>Admin</option>
+                          <option value="team_lead" style={optionStyle}>Team Lead</option>
+                          <option value="member" style={optionStyle}>Member</option>
+                        </select>
+                      ) : (
+                        <span style={{ textTransform: "capitalize" }}>{m.role.replace("_", " ")}</span>
+                      )}
+                    </td>
+                    <td style={{ padding: "0.65rem", textTransform: "capitalize" }}>{m.status || "active"}</td>
+                    {user?.role === "admin" && (
+                      <td style={{ padding: "0.65rem" }}>
+                        {alreadyInTeam ? (
+                          <span style={{ fontSize: "0.78rem", color: "#6ee7b7", fontWeight: 600 }}>In team</span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-coral"
+                            style={{ fontSize: "0.78rem", padding: "0.35rem 0.7rem" }}
+                            onClick={() => addMemberToTeam(m)}
+                          >
+                            + Add to Team
+                          </button>
+                        )}
+                      </td>
                     )}
-                  </td>
-                  <td style={{ padding: "0.65rem", textTransform: "capitalize" }}>{m.status || "active"}</td>
-                </tr>
-              ))}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

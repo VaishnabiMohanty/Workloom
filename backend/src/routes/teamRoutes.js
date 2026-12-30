@@ -1,6 +1,6 @@
 import express from "express";
 import { createTeam, getMyTeams, addMember } from "../controllers/teamController.js";
-import { protect, requireRole } from "../middleware/auth.js";
+import { protect } from "../middleware/auth.js";
 
 const router = express.Router();
 
@@ -8,7 +8,7 @@ const router = express.Router();
 router.use(protect);
 
 router.get("/", getMyTeams);
-router.post("/", requireRole("admin"), createTeam);
-router.post("/:teamId/members", requireRole("admin"), addMember);
+router.post("/", createTeam);
+router.post("/:teamId/members", addMember);
 
 export default router;
