@@ -3,6 +3,7 @@ import axios from "axios";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import AppLayout from "../components/AppLayout";
+import TrashIcon from "../components/TrashIcon";
 import { DEMO_PROJECTS, isDemoUser } from "../data/demoData";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
