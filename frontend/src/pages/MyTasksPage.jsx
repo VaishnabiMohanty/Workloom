@@ -18,6 +18,8 @@ export default function MyTasksPage() {
   const inputRef = useRef(null);
 
   const [tasks, setTasks] = useState([]);
+  const [teams, setTeams] = useState([]);
+  const [teamId, setTeamId] = useState("");
   const [title, setTitle] = useState("");
   const [priority, setPriority] = useState("medium");
   const [dueDate, setDueDate] = useState("");
@@ -54,6 +56,15 @@ export default function MyTasksPage() {
       .get(`${API}/tasks`, authHeaders)
       .then((res) => setTasks(Array.isArray(res.data) ? res.data : res.data?.tasks || []))
       .catch(() => setTasks([]));
+
+    axios
+      .get(`${API}/teams`, authHeaders)
+      .then((res) => {
+        const list = Array.isArray(res.data) ? res.data : res.data?.teams || [];
+        setTeams(list);
+        if (list.length > 0) setTeamId(list[0]._id);
+      })
+      .catch(() => setTeams([]));
   }, [isDemo]);
 
   const saveDemoTasks = (nextTasks) => {
@@ -89,12 +100,18 @@ export default function MyTasksPage() {
       return;
     }
 
+    if (!teamId) {
+      setError("Please create or join a team on the Teams page first before adding a task.");
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await axios.post(
         `${API}/tasks`,
         {
           title: trimmed,
+          teamId,
           priority,
           status: "todo",
           dueDate: dueDate || undefined,
@@ -187,7 +204,7 @@ export default function MyTasksPage() {
           <input
             ref={inputRef}
             className="input"
-            style={{ flex: "1 1 240px" }}
+            style={{ flex: "1 1 220px" }}
             placeholder="Add a new task..."
             value={title}
             onChange={(e) => {
@@ -195,9 +212,23 @@ export default function MyTasksPage() {
               if (error) setError("");
             }}
           />
+          {!isDemo && teams.length > 0 && (
+            <select
+              className="input"
+              style={{ ...glassSelectStyle, width: 150, padding: "0.55rem 0.7rem", fontSize: "0.85rem" }}
+              value={teamId}
+              onChange={(e) => setTeamId(e.target.value)}
+            >
+              {teams.map((tm) => (
+                <option key={tm._id} value={tm._id} style={optionStyle}>
+                  {tm.name}
+                </option>
+              ))}
+            </select>
+          )}
           <select
             className="input"
-            style={{ ...glassSelectStyle, width: 130, padding: "0.55rem 0.7rem", fontSize: "0.85rem" }}
+            style={{ ...glassSelectStyle, width: 120, padding: "0.55rem 0.7rem", fontSize: "0.85rem" }}
             value={priority}
             onChange={(e) => setPriority(e.target.value)}
           >
@@ -209,7 +240,7 @@ export default function MyTasksPage() {
           <input
             className="input"
             type="date"
-            style={{ width: 165, colorScheme: isLight ? "light" : "dark" }}
+            style={{ width: 160, colorScheme: isLight ? "light" : "dark" }}
             value={dueDate}
             onChange={(e) => setDueDate(e.target.value)}
           />
