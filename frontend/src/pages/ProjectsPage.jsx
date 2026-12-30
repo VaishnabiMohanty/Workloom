@@ -300,17 +300,20 @@ export default function ProjectsPage() {
                     <button
                       type="button"
                       onClick={() => deleteProject(project)}
+                      title="Delete project"
+                      aria-label="Delete project"
                       style={{
-                        background: "rgba(239, 68, 68, 0.16)",
-                        border: "1px solid rgba(248, 113, 113, 0.38)",
-                        color: "#fecaca",
-                        borderRadius: 8,
-                        padding: "0.3rem 0.65rem",
-                        fontSize: "0.74rem",
+                        background: "transparent",
+                        border: "none",
+                        color: "#fca5a5",
                         cursor: "pointer",
+                        padding: "0.25rem",
+                        display: "grid",
+                        placeItems: "center",
+                        flexShrink: 0,
                       }}
                     >
-                      Delete
+                      <TrashIcon />
                     </button>
                   </div>
                 </div>
