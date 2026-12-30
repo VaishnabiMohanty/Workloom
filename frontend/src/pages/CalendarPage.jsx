@@ -22,13 +22,31 @@ const DEMO_CAL_NOTES = {
 const pad = (n) => String(n).padStart(2, "0");
 const toKey = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 
-// Crisp short chip label for Month view (no ugly "..." cutoffs)
 const getShortLabel = (text) => {
   if (!text) return "";
   const firstPart = text.split(/[:—–\-]/)[0].trim();
   const words = firstPart.split(/\s+/);
   return words.slice(0, 2).join(" ");
 };
+
+function PenIcon({ size = 13 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+      <path d="m15 5 4 4" />
+    </svg>
+  );
+}
 
 export default function CalendarPage() {
   const { user } = useAuth();
@@ -39,6 +57,7 @@ export default function CalendarPage() {
   const [notes, setNotes] = useState({});
   const [editingKey, setEditingKey] = useState(null);
   const [draftText, setDraftText] = useState("");
+  const [hoveredKey, setHoveredKey] = useState(null);
 
   useEffect(() => {
     try {
@@ -134,33 +153,63 @@ export default function CalendarPage() {
                 const dayNum = i + 1;
                 const key = `${year}-${pad(month + 1)}-${pad(dayNum)}`;
                 const isToday = key === todayKey;
+                const isHovered = hoveredKey === key;
                 const note = notes[key];
 
                 return (
                   <div
                     key={key}
                     onClick={() => openEditor(key)}
-                    title={note || ""}
+                    onMouseEnter={() => setHoveredKey(key)}
+                    onMouseLeave={() => setHoveredKey(null)}
+                    title={note ? note : "Click to add a note"}
                     style={{
                       minHeight: 84,
                       padding: "0.55rem 0.65rem",
                       borderRadius: 12,
                       cursor: "pointer",
-                      background: isToday ? "rgba(255, 138, 101, 0.22)" : "rgba(255,255,255,0.05)",
-                      border: isToday ? "1px solid rgba(255, 138, 101, 0.65)" : "1px solid rgba(255,255,255,0.09)",
+                      background: isToday
+                        ? "rgba(255, 138, 101, 0.22)"
+                        : isHovered
+                        ? "rgba(255,255,255,0.1)"
+                        : "rgba(255,255,255,0.05)",
+                      border: isToday
+                        ? "1px solid rgba(255, 138, 101, 0.65)"
+                        : isHovered
+                        ? "1px solid rgba(255,255,255,0.28)"
+                        : "1px solid rgba(255,255,255,0.09)",
+                      transition: "background 0.15s ease, border-color 0.15s ease",
                       display: "grid",
                       alignContent: "start",
                       gap: "0.45rem",
+                      position: "relative",
                     }}
                   >
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
-                      <strong style={{ fontSize: "0.84rem" }}>{dayNum}</strong>
-                      {isToday && (
-                        <span style={{ fontSize: "0.62rem", fontWeight: 700, padding: "0.08rem 0.4rem", borderRadius: 999, background: "rgba(255,138,101,0.35)" }}>
-                          Today
-                        </span>
-                      )}
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.35rem" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+                        <strong style={{ fontSize: "0.84rem" }}>{dayNum}</strong>
+                        {isToday && (
+                          <span style={{ fontSize: "0.62rem", fontWeight: 700, padding: "0.08rem 0.4rem", borderRadius: 999, background: "rgba(255,138,101,0.35)" }}>
+                            Today
+                          </span>
+                        )}
+                      </div>
+
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          display: "grid",
+                          placeItems: "center",
+                          opacity: isHovered ? 0.95 : 0,
+                          transform: isHovered ? "scale(1)" : "scale(0.85)",
+                          transition: "opacity 0.15s ease, transform 0.15s ease",
+                          color: isToday ? "#ffd0bf" : "rgba(255,255,255,0.85)",
+                        }}
+                      >
+                        <PenIcon size={13} />
+                      </span>
                     </div>
+
                     {note && (
                       <div
                         style={{
@@ -172,6 +221,8 @@ export default function CalendarPage() {
                           background: isToday ? "rgba(255, 138, 101, 0.28)" : "rgba(168,85,247,0.3)",
                           border: isToday ? "1px solid rgba(255, 138, 101, 0.45)" : "1px solid rgba(168,85,247,0.45)",
                           whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
                         }}
                       >
                         {getShortLabel(note)}
@@ -195,11 +246,15 @@ export default function CalendarPage() {
             {weekDays.map((dt) => {
               const key = toKey(dt);
               const isToday = key === todayKey;
+              const isHovered = hoveredKey === key;
               const note = notes[key];
               return (
                 <div
                   key={key}
                   onClick={() => openEditor(key)}
+                  onMouseEnter={() => setHoveredKey(key)}
+                  onMouseLeave={() => setHoveredKey(null)}
+                  title={note ? note : "Click to add a note"}
                   style={{
                     display: "flex",
                     alignItems: "center",
@@ -207,8 +262,17 @@ export default function CalendarPage() {
                     padding: "0.85rem 1.1rem",
                     borderRadius: 12,
                     cursor: "pointer",
-                    background: isToday ? "rgba(255, 138, 101, 0.2)" : "rgba(255,255,255,0.05)",
-                    border: isToday ? "1px solid rgba(255, 138, 101, 0.65)" : "1px solid rgba(255,255,255,0.09)",
+                    background: isToday
+                      ? "rgba(255, 138, 101, 0.2)"
+                      : isHovered
+                      ? "rgba(255,255,255,0.1)"
+                      : "rgba(255,255,255,0.05)",
+                    border: isToday
+                      ? "1px solid rgba(255, 138, 101, 0.65)"
+                      : isHovered
+                      ? "1px solid rgba(255,255,255,0.28)"
+                      : "1px solid rgba(255,255,255,0.09)",
+                    transition: "background 0.15s ease, border-color 0.15s ease",
                   }}
                 >
                   <strong style={{ fontSize: "1.2rem", width: 28 }}>{dt.getDate()}</strong>
@@ -228,6 +292,17 @@ export default function CalendarPage() {
                   <div style={{ fontSize: "0.86rem", opacity: note ? 0.95 : 0.6, flex: 1 }}>
                     {note || (isToday ? "No notes yet — click to plan today" : "No notes")}
                   </div>
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      display: "grid",
+                      placeItems: "center",
+                      opacity: isHovered ? 0.95 : 0,
+                      transition: "opacity 0.15s ease",
+                    }}
+                  >
+                    <PenIcon size={15} />
+                  </span>
                 </div>
               );
             })}
@@ -248,8 +323,14 @@ export default function CalendarPage() {
                 <h2 style={{ margin: "0.25rem 0 0", fontSize: "1.75rem", fontWeight: 800 }}>30 December 2026</h2>
               </div>
 
-              <button type="button" className="btn btn-coral" onClick={() => openEditor(todayKey)}>
-                ✎ {notes[todayKey] ? "Edit Today's Note" : "Add Today's Note"}
+              <button
+                type="button"
+                className="btn btn-coral"
+                onClick={() => openEditor(todayKey)}
+                style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem" }}
+              >
+                <PenIcon size={14} />
+                {notes[todayKey] ? "Edit Today's Note" : "Add Today's Note"}
               </button>
             </div>
 
