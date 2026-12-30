@@ -12,20 +12,32 @@ const checkTeamAccess = async (teamId, userId) => {
   return { team };
 };
 
-// GET /api/tasks?teamId=<id>
+// GET /api/tasks (with ?teamId=<id> for a team board, OR without teamId for personal + assigned tasks)
 export const getTasks = async (req, res) => {
   try {
     const { teamId } = req.query;
-    if (!teamId) {
-      return res.status(400).json({ message: "teamId query param is required" });
+
+    if (teamId) {
+      const access = await checkTeamAccess(teamId, req.user._id);
+      if (access.error) {
+        return res.status(access.status).json({ message: access.error });
+      }
+
+      const tasks = await Task.find({ team: teamId })
+        .populate("assignee", "name email")
+        .populate("createdBy", "name email")
+        .sort({ order: 1, createdAt: -1 });
+
+      return res.json(tasks);
     }
 
-    const access = await checkTeamAccess(teamId, req.user._id);
-    if (access.error) {
-      return res.status(access.status).json({ message: access.error });
-    }
-
-    const tasks = await Task.find({ team: teamId })
+    // No teamId: return user's independent personal tasks + tasks assigned to or created by them
+    const tasks = await Task.find({
+      $or: [
+        { createdBy: req.user._id },
+        { assignee: req.user._id },
+      ],
+    })
       .populate("assignee", "name email")
       .populate("createdBy", "name email")
       .sort({ order: 1, createdAt: -1 });
@@ -36,41 +48,52 @@ export const getTasks = async (req, res) => {
   }
 };
 
-// POST /api/tasks
+// POST /api/tasks (teamId is optional: omit for an independent personal task)
 export const createTask = async (req, res) => {
   try {
-    const { title, description, status, dueDate, teamId, assignee } = req.body;
-    if (!title?.trim() || !teamId) {
-      return res.status(400).json({ message: "Title and teamId are required" });
+    const { title, description, status, dueDate, teamId, team, assignee, priority } = req.body;
+    const resolvedTeamId = teamId || team || null;
+
+    if (!title?.trim()) {
+      return res.status(400).json({ message: "Title is required" });
     }
 
-    const access = await checkTeamAccess(teamId, req.user._id);
-    if (access.error) {
-      return res.status(access.status).json({ message: access.error });
-    }
-
-    // Only admins can assign a task to someone else
     let finalAssignee = null;
-    if (assignee) {
-      const isAssigneeMember = access.team.members.some(
-        (id) => id.toString() === assignee.toString()
-      );
-      if (!isAssigneeMember) {
-        return res.status(400).json({ message: "Assignee must be a member of this team" });
+
+    if (resolvedTeamId) {
+      const access = await checkTeamAccess(resolvedTeamId, req.user._id);
+      if (access.error) {
+        return res.status(access.status).json({ message: access.error });
       }
-      finalAssignee = assignee;
+
+      if (assignee) {
+        const isAssigneeMember = access.team.members.some(
+          (id) => id.toString() === assignee.toString()
+        );
+        if (!isAssigneeMember) {
+          return res.status(400).json({ message: "Assignee must be a member of this team" });
+        }
+        finalAssignee = assignee;
+      }
+    } else {
+      // Independent personal task: assign directly to the creator
+      finalAssignee = req.user._id;
     }
 
     const taskStatus = ["todo", "in-progress", "done"].includes(status) ? status : "todo";
-    const count = await Task.countDocuments({ team: teamId, status: taskStatus });
+    const countFilter = resolvedTeamId
+      ? { team: resolvedTeamId, status: taskStatus }
+      : { team: null, createdBy: req.user._id, status: taskStatus };
+    const count = await Task.countDocuments(countFilter);
 
     const task = await Task.create({
       title: title.trim(),
       description: description?.trim() || "",
       status: taskStatus,
+      priority: priority || "medium",
       order: count,
       dueDate: dueDate || null,
-      team: teamId,
+      team: resolvedTeamId,
       assignee: finalAssignee,
       createdBy: req.user._id,
     });
@@ -91,9 +114,15 @@ export const updateTask = async (req, res) => {
       return res.status(404).json({ message: "Task not found" });
     }
 
-    const access = await checkTeamAccess(task.team, req.user._id);
-    if (access.error) {
-      return res.status(access.status).json({ message: access.error });
+    let teamObj = null;
+    if (task.team) {
+      const access = await checkTeamAccess(task.team, req.user._id);
+      if (access.error) {
+        return res.status(access.status).json({ message: access.error });
+      }
+      teamObj = access.team;
+    } else if (task.createdBy?.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: "Forbidden: you can only edit your own personal tasks" });
     }
 
     const { title, description, status, dueDate, assignee, order } = req.body;
@@ -104,11 +133,11 @@ export const updateTask = async (req, res) => {
     if (order !== undefined) task.order = order;
     if (dueDate !== undefined) task.dueDate = dueDate || null;
 
-    if (assignee !== undefined) {
+    if (assignee !== undefined && teamObj) {
       if (!assignee) {
         task.assignee = null;
       } else {
-        const isAssigneeMember = access.team.members.some(
+        const isAssigneeMember = teamObj.members.some(
           (id) => id.toString() === assignee.toString()
         );
         if (!isAssigneeMember) {
@@ -135,9 +164,13 @@ export const deleteTask = async (req, res) => {
       return res.status(404).json({ message: "Task not found" });
     }
 
-    const access = await checkTeamAccess(task.team, req.user._id);
-    if (access.error) {
-      return res.status(access.status).json({ message: access.error });
+    if (task.team) {
+      const access = await checkTeamAccess(task.team, req.user._id);
+      if (access.error) {
+        return res.status(access.status).json({ message: access.error });
+      }
+    } else if (task.createdBy?.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: "Forbidden: you can only delete your own personal tasks" });
     }
 
     await task.deleteOne();
@@ -148,10 +181,9 @@ export const deleteTask = async (req, res) => {
 };
 
 // PATCH /api/tasks/reorder
-// Saves new status and order for tasks moved on the Kanban board
 export const reorderTasks = async (req, res) => {
   try {
-    const { teamId, updates } = req.body; // updates: [{ id, status, order }, ...]
+    const { teamId, updates } = req.body;
     if (!teamId || !Array.isArray(updates)) {
       return res.status(400).json({ message: "teamId and updates array are required" });
     }
@@ -161,7 +193,6 @@ export const reorderTasks = async (req, res) => {
       return res.status(access.status).json({ message: access.error });
     }
 
-    // Only update tasks that actually belong to this team
     const ops = updates.map((u) => ({
       updateOne: {
         filter: { _id: u.id, team: teamId },

@@ -92,7 +92,7 @@ export default function TasksPage() {
     try {
       const res = await axios.post(
         `${API}/tasks`,
-        { title: title.trim(), description: description.trim(), team: teamId, status: "todo", dueDate: dueDate || undefined, assignee: assigneeId || undefined },
+        { title: title.trim(), description: description.trim(), teamId, status: "todo", dueDate: dueDate || undefined, assignee: assigneeId || undefined },
         authHeaders
       );
       setTasks((prev) => [res.data, ...prev]);
