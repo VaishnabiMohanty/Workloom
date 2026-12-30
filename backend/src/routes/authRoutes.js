@@ -5,6 +5,8 @@ import express from "express";
 import nodemailer from "nodemailer";
 import User from "../models/User.js";
 
+import { protect } from "../middleware/auth.js";
+
 const router = express.Router();
 
 // Generates a random 5-digit OTP where all 5 digits are unique (e.g. "49107")
@@ -67,7 +69,7 @@ router.post("/register", async (req, res) => {
     const token = jwt.sign({ id: user._id, role: user.role }, process.env.JWT_SECRET, { expiresIn: "7d" });
     res.status(201).json({
       token,
-      user: { id: user._id, name: user.name, email: user.email, phone: user.phone, role: user.role },
+      user: { id: user._id, _id: user._id, name: user.name, email: user.email, phone: user.phone, role: user.role, avatar: user.avatar || "" },
     });
   } catch (err) {
     res.status(500).json({ message: err.message || "Registration failed" });
@@ -93,7 +95,7 @@ router.post("/login", async (req, res) => {
     const token = jwt.sign({ id: user._id, role: user.role }, process.env.JWT_SECRET, { expiresIn: "7d" });
     res.json({
       token,
-      user: { id: user._id, name: user.name, email: user.email, phone: user.phone, role: user.role },
+      user: { id: user._id, _id: user._id, name: user.name, email: user.email, phone: user.phone, role: user.role, avatar: user.avatar || "" },
     });
   } catch (err) {
     res.status(500).json({ message: err.message || "Login failed" });
@@ -206,4 +208,26 @@ router.post("/reset-password", async (req, res) => {
   }
 });
 
+
+// PATCH /api/auth/me — update current user's name & avatar in MongoDB
+router.patch("/me", protect, async (req, res) => {
+  try {
+    const updates = {};
+    if (typeof req.body.name === "string" && req.body.name.trim()) {
+      updates.name = req.body.name.trim();
+    }
+    if (typeof req.body.avatar === "string") {
+      updates.avatar = req.body.avatar;
+    }
+
+    const user = await User.findByIdAndUpdate(req.user._id, updates, { new: true }).select("-password");
+    if (!user) return res.status(404).json({ message: "User not found" });
+
+    res.json({
+      user: { id: user._id, _id: user._id, name: user.name, email: user.email, phone: user.phone, role: user.role, avatar: user.avatar || "" },
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message || "Could not update profile" });
+  }
+});
 export default router;

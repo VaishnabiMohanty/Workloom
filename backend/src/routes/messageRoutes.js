@@ -21,7 +21,7 @@ router.get("/:teamId", protect, async (req, res) => {
     }
 
     const messages = await Message.find({ team: team._id })
-      .populate("sender", "name email role")
+      .populate("sender", "name email role avatar")
       .populate("recipient", "name email")
       .sort({ createdAt: 1 })
       .limit(100);
@@ -76,7 +76,7 @@ router.post("/:teamId", protect, async (req, res) => {
     );
 
     const populated = await Message.findById(message._id)
-      .populate("sender", "name email role")
+      .populate("sender", "name email role avatar")
       .populate("recipient", "name email");
 
     res.status(201).json(populated);
