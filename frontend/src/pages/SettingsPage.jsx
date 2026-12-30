@@ -127,7 +127,7 @@ export default function SettingsPage() {
       if (avatarKey) localStorage.setItem(avatarKey, dataUrl);
       if (avatarKey) localStorage.removeItem(avatarKey);
     localStorage.removeItem("workloom_avatar");
-      notifyAvatarUpdate();
+      window.dispatchEvent(new Event("workloom-avatar-updated"));
       setProfileMsg("Profile picture updated!");
       setTimeout(() => setProfileMsg(""), 2500);
     };
@@ -138,7 +138,7 @@ export default function SettingsPage() {
     setAvatar("");
     if (avatarKey) localStorage.removeItem(avatarKey);
     localStorage.removeItem("workloom_avatar");
-    notifyAvatarUpdate();
+    window.dispatchEvent(new Event("workloom-avatar-updated"));
     if (fileInputRef.current) fileInputRef.current.value = "";
     setProfileMsg("Profile picture removed.");
     setTimeout(() => setProfileMsg(""), 2000);
@@ -158,7 +158,7 @@ export default function SettingsPage() {
       location: location.trim(),
       bio: bio.trim(),
     };
-    localStorage.setItem("workloom_profile", JSON.stringify(payload));
+    if (profileKey) localStorage.setItem(profileKey, JSON.stringify(payload));
     localStorage.setItem("workloom_bio", payload.bio);
     setProfileMsg("Profile details saved!");
     setTimeout(() => setProfileMsg(""), 2500);
