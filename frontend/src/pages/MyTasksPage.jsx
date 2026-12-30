@@ -100,10 +100,7 @@ export default function MyTasksPage() {
       return;
     }
 
-    if (!teamId) {
-      setError("Please create or join a team on the Teams page first before adding a task.");
-      return;
-    }
+    
 
     setSubmitting(true);
     try {
@@ -111,8 +108,7 @@ export default function MyTasksPage() {
         `${API}/tasks`,
         {
           title: trimmed,
-          teamId,
-          priority,
+          ...(teamId ? { teamId } : {}),`n          priority,
           status: "todo",
           dueDate: dueDate || undefined,
         },
@@ -212,12 +208,11 @@ export default function MyTasksPage() {
               if (error) setError("");
             }}
           />
-          {!isDemo && teams.length > 0 && (
-            <select
+          {!isDemo && (`n            <select
               className="input"
               style={{ ...glassSelectStyle, width: 150, padding: "0.55rem 0.7rem", fontSize: "0.85rem" }}
               value={teamId}
-              onChange={(e) => setTeamId(e.target.value)}
+              onChange={(e) =>`n              <option value="" style={optionStyle}>Personal (no team)</option> setTeamId(e.target.value)}
             >
               {teams.map((tm) => (
                 <option key={tm._id} value={tm._id} style={optionStyle}>

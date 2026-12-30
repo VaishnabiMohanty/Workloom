@@ -12,7 +12,7 @@ export const createTeam = async (req, res) => {
     const team = await Team.create({
       name: name.trim(),
       owner: req.user._id,
-      members: [req.user._id], // Creator is automatically a member
+      members: [req.user._id],
     });
 
     await team.populate("owner", "name email role");
@@ -26,12 +26,9 @@ export const createTeam = async (req, res) => {
 // GET /api/teams (returns teams where logged-in user is owner OR member)
 export const getMyTeams = async (req, res) => {
   try {
-    const query =
-      req.user.role === "admin"
-        ? { $or: [{ owner: req.user._id }, { members: req.user._id }] }
-        : { $or: [{ owner: req.user._id }, { members: req.user._id }] };
-
-    const teams = await Team.find(query)
+    const teams = await Team.find({
+      $or: [{ owner: req.user._id }, { members: req.user._id }],
+    })
       .populate("owner", "name email role")
       .populate("members", "name email role")
       .sort({ createdAt: -1 });
@@ -76,6 +73,63 @@ export const addMember = async (req, res) => {
     await team.populate("members", "name email role");
 
     res.json(team);
+  } catch (error) {
+    res.status(500).json({ message: "Server error", error: error.message });
+  }
+};
+
+// DELETE /api/teams/:teamId/members/me (leave a team)
+export const leaveTeam = async (req, res) => {
+  try {
+    const team = await Team.findById(req.params.teamId);
+    if (!team) {
+      return res.status(404).json({ message: "Team not found" });
+    }
+
+    if (team.owner.toString() === req.user._id.toString()) {
+      return res.status(400).json({ message: "Team owner cannot leave their own team." });
+    }
+
+    const isMember = team.members.some((id) => id.toString() === req.user._id.toString());
+    if (!isMember) {
+      return res.status(400).json({ message: "You are not a member of this team" });
+    }
+
+    team.members = team.members.filter((id) => id.toString() !== req.user._id.toString());
+    await team.save();
+    await team.populate("owner", "name email role");
+    await team.populate("members", "name email role");
+
+    res.json({ message: "Left team successfully", team });
+  } catch (error) {
+    res.status(500).json({ message: "Server error", error: error.message });
+  }
+};
+
+// DELETE /api/teams/:teamId/members/:userId (admin OR team owner removes a user)
+export const removeMember = async (req, res) => {
+  try {
+    const team = await Team.findById(req.params.teamId);
+    if (!team) {
+      return res.status(404).json({ message: "Team not found" });
+    }
+
+    const isOwner = team.owner.toString() === req.user._id.toString();
+    const isAdmin = req.user.role === "admin";
+    if (!isOwner && !isAdmin) {
+      return res.status(403).json({ message: "Forbidden: only an admin or team owner can remove members" });
+    }
+
+    if (team.owner.toString() === req.params.userId.toString()) {
+      return res.status(400).json({ message: "Cannot remove the team owner" });
+    }
+
+    team.members = team.members.filter((id) => id.toString() !== req.params.userId.toString());
+    await team.save();
+    await team.populate("owner", "name email role");
+    await team.populate("members", "name email role");
+
+    res.json({ message: "Member removed successfully", team });
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
   }

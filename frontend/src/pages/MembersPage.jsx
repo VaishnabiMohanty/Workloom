@@ -34,7 +34,7 @@ export default function MembersPage() {
         setSelectedTeamId(teamList[0]._id);
       }
     } catch (err) {
-      setError(err.response?.data?.message || "Access restricted to Admins and Team Leads.");
+      setError(err.response?.data?.message || "Could not load members.");
     }
   };
 
@@ -75,15 +75,46 @@ export default function MembersPage() {
     }
   };
 
+  const removeMemberFromTeam = async (member) => {
+    setError("");
+    setSuccess("");
+    try {
+      await axios.delete(`${API}/teams/${selectedTeamId}/members/${member._id}`, authHeaders);
+      const teamName = teams.find((t) => t._id === selectedTeamId)?.name || "team";
+      setSuccess(`${member.name} removed from ${teamName}.`);
+      load(q);
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not remove member.");
+    }
+  };
+
+  const leaveSelectedTeam = async () => {
+    setError("");
+    setSuccess("");
+    try {
+      await axios.delete(`${API}/teams/${selectedTeamId}/members/me`, authHeaders);
+      setSuccess("You left the team.");
+      setSelectedTeamId("");
+      load(q);
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not leave team.");
+    }
+  };
+
   const optionStyle = {
     backgroundColor: isLight ? "#efe9ff" : "#1c1233",
     color: isLight ? "#1e1b4b" : "#f5f3ff",
   };
 
+  const selectedTeam = teams.find((t) => t._id === selectedTeamId);
   const isMemberInSelectedTeam = (memberId) => {
-    const team = teams.find((t) => t._id === selectedTeamId);
-    if (!team) return false;
-    return (team.members || []).some((m) => (m._id || m) === memberId);
+    if (!selectedTeam) return false;
+    return (selectedTeam.members || []).some((m) => (m._id || m) === memberId);
+  };
+  const isOwnerOfSelectedTeam = (memberId) => {
+    if (!selectedTeam) return false;
+    const ownerId = selectedTeam.owner?._id || selectedTeam.owner;
+    return ownerId === memberId;
   };
 
   return (
@@ -93,12 +124,12 @@ export default function MembersPage() {
           <div>
             <h1 style={{ margin: 0, fontSize: "1.6rem", fontWeight: 700 }}>Members</h1>
             <div style={{ fontSize: "0.84rem", color: "var(--text-muted)" }}>
-              Manage roles and add existing users to your teams.
+              Manage roles, add or remove users, and leave teams.
             </div>
           </div>
 
           <div style={{ display: "flex", gap: "0.65rem", flexWrap: "wrap", alignItems: "center" }}>
-            {user?.role === "admin" && teams.length > 0 && (
+            {teams.length > 0 && (
               <select
                 className="input"
                 value={selectedTeamId}
@@ -111,6 +142,16 @@ export default function MembersPage() {
                   </option>
                 ))}
               </select>
+            )}
+            {selectedTeam && !isOwnerOfSelectedTeam(user?._id) && (
+              <button
+                type="button"
+                className="btn"
+                style={{ fontSize: "0.78rem", background: "rgba(239,68,68,0.18)", border: "1px solid rgba(248,113,113,0.4)", color: "#fecaca" }}
+                onClick={leaveSelectedTeam}
+              >
+                Leave Team
+              </button>
             )}
             <input
               className="input"
@@ -147,6 +188,7 @@ export default function MembersPage() {
             <tbody>
               {members.map((m) => {
                 const alreadyInTeam = isMemberInSelectedTeam(m._id);
+                const isOwner = isOwnerOfSelectedTeam(m._id);
                 return (
                   <tr key={m._id} style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
                     <td style={{ padding: "0.65rem", fontWeight: 600 }}>{m.name}</td>
@@ -170,8 +212,17 @@ export default function MembersPage() {
                     <td style={{ padding: "0.65rem", textTransform: "capitalize" }}>{m.status || "active"}</td>
                     {user?.role === "admin" && (
                       <td style={{ padding: "0.65rem" }}>
-                        {alreadyInTeam ? (
-                          <span style={{ fontSize: "0.78rem", color: "#6ee7b7", fontWeight: 600 }}>In team</span>
+                        {isOwner ? (
+                          <span style={{ fontSize: "0.78rem", color: "#c4b5fd", fontWeight: 600 }}>Owner</span>
+                        ) : alreadyInTeam ? (
+                          <button
+                            type="button"
+                            className="btn"
+                            style={{ fontSize: "0.78rem", padding: "0.35rem 0.7rem", background: "rgba(239,68,68,0.18)", border: "1px solid rgba(248,113,113,0.4)", color: "#fecaca" }}
+                            onClick={() => removeMemberFromTeam(m)}
+                          >
+                            Remove
+                          </button>
                         ) : (
                           <button
                             type="button"
