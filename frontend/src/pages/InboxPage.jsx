@@ -62,7 +62,7 @@ export default function InboxPage() {
     }
 
     axios
-      .get(`${API}/messages?teamId=${teamId}`, authHeaders)
+      .get(`${API}/messages/${teamId}`, authHeaders)
       .then((res) => {
         const list = Array.isArray(res.data) ? res.data : res.data?.messages || [];
         setMessages(list);
@@ -109,9 +109,9 @@ export default function InboxPage() {
 
     try {
       const res = await axios.post(
-        `${API}/messages`,
-        { teamId: selectedTeam._id, text: newText },
-        authHeaders
+    `${API}/messages/${selectedTeam._id}`,
+      { text: newText },
+      authHeaders
       );
       setMessages((prev) => [...prev, res.data]);
       socket.emit("send_message", { teamId: selectedTeam._id, message: res.data });
