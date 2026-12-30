@@ -13,28 +13,52 @@ export default function TeamsPage() {
   const isDemo = isDemoUser(user);
 
   const [teams, setTeams] = useState([]);
+  const [teamStats, setTeamStats] = useState({});
   const [error, setError] = useState("");
 
   const activeToken = token || localStorage.getItem("token");
   const authHeaders = activeToken ? { headers: { Authorization: `Bearer ${activeToken}` } } : {};
 
+  const computeStats = (list) => {
+    const total = list.length;
+    const inProgress = list.filter((t) => t.status === "in-progress").length;
+    const done = list.filter((t) => ["done", "completed"].includes(t.status)).length;
+    const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+    return { total, inProgress, done, pct };
+  };
+
   useEffect(() => {
     if (isDemo) {
       setTeams(DEMO_TEAMS);
+      const statsMap = {};
+      DEMO_TEAMS.forEach((team) => {
+        statsMap[team._id] = computeStats(DEMO_TASKS);
+      });
+      setTeamStats(statsMap);
       return;
     }
+
     axios
       .get(`${API}/teams`, authHeaders)
-      .then((res) => {
+      .then(async (res) => {
         const list = Array.isArray(res.data) ? res.data : res.data?.teams || [];
         setTeams(list);
+
+        const entries = await Promise.all(
+          list.map(async (team) => {
+            try {
+              const tRes = await axios.get(`${API}/tasks?teamId=${team._id}`, authHeaders);
+              const tList = Array.isArray(tRes.data) ? tRes.data : tRes.data?.tasks || [];
+              return [team._id, computeStats(tList)];
+            } catch {
+              return [team._id, { total: 0, inProgress: 0, done: 0, pct: 0 }];
+            }
+          })
+        );
+        setTeamStats(Object.fromEntries(entries));
       })
       .catch((err) => setError(err.response?.data?.message || ""));
   }, [isDemo]);
-
-  const demoDone = DEMO_TASKS.filter((t) => ["done", "completed"].includes(t.status)).length;
-  const demoTotal = DEMO_TASKS.length;
-  const demoPct = demoTotal > 0 ? Math.round((demoDone / demoTotal) * 100) : 0;
 
   return (
     <AppLayout>
@@ -63,6 +87,7 @@ export default function TeamsPage() {
               const members = Array.isArray(team.members) ? team.members : [];
               const shown = members.slice(0, 8);
               const extra = Math.max(0, members.length - shown.length);
+              const stats = teamStats[team._id] || { total: 0, inProgress: 0, done: 0, pct: 0 };
 
               return (
                 <div
@@ -99,29 +124,48 @@ export default function TeamsPage() {
                     </button>
                   </div>
 
-                  {/* Quick stats row for fuller look */}
+                  {/* Live stats row connected to Kanban board */}
                   <div
                     style={{
                       display: "grid",
-                      gridTemplateColumns: "repeat(3, 1fr)",
-                      gap: "0.75rem",
+                      gap: "0.65rem",
                       padding: "0.85rem 1rem",
                       borderRadius: 12,
                       background: "rgba(255,255,255,0.05)",
                       border: "1px solid rgba(255,255,255,0.08)",
                     }}
                   >
-                    <div>
-                      <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>Members</div>
-                      <div style={{ fontSize: "1.15rem", fontWeight: 800 }}>{members.length}</div>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "0.75rem" }}>
+                      <div>
+                        <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>Members</div>
+                        <div style={{ fontSize: "1.15rem", fontWeight: 800 }}>{members.length}</div>
+                      </div>
+                      <div>
+                        <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>Tasks</div>
+                        <div style={{ fontSize: "1.15rem", fontWeight: 800 }}>{stats.total}</div>
+                      </div>
+                      <div>
+                        <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>In Progress</div>
+                        <div style={{ fontSize: "1.15rem", fontWeight: 800, color: "#93c5fd" }}>{stats.inProgress}</div>
+                      </div>
+                      <div>
+                        <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>Done</div>
+                        <div style={{ fontSize: "1.15rem", fontWeight: 800, color: "#6ee7b7" }}>
+                          {stats.done} ({stats.pct}%)
+                        </div>
+                      </div>
                     </div>
-                    <div>
-                      <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>Tasks</div>
-                      <div style={{ fontSize: "1.15rem", fontWeight: 800 }}>{isDemo ? demoTotal : "—"}</div>
-                    </div>
-                    <div>
-                      <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>Progress</div>
-                      <div style={{ fontSize: "1.15rem", fontWeight: 800, color: "#6ee7b7" }}>{isDemo ? `${demoPct}%` : "—"}</div>
+
+                    <div style={{ height: 6, borderRadius: 999, background: "rgba(255,255,255,0.1)", overflow: "hidden" }}>
+                      <div
+                        style={{
+                          width: `${stats.pct}%`,
+                          height: "100%",
+                          borderRadius: 999,
+                          background: "linear-gradient(90deg, #a855f7, #34d399)",
+                          transition: "width 0.3s ease",
+                        }}
+                      />
                     </div>
                   </div>
 

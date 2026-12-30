@@ -130,7 +130,7 @@ export default function MyTasksPage() {
     }
   };
 
-  const moveTask = (task, nextStatus) => {
+    const moveTask = (task, nextStatus) => {
     const updated = tasks.map((t) => (t._id === task._id ? { ...t, status: nextStatus } : t));
     if (isDemo) {
       saveDemoTasks(updated);
@@ -138,6 +138,18 @@ export default function MyTasksPage() {
     }
     setTasks(updated);
     axios.patch(`${API}/tasks/${task._id}`, { status: nextStatus }, authHeaders).catch(() => null);
+  };
+
+  const deleteTask = (task) => {
+    const updated = tasks.filter((t) => t._id !== task._id);
+    if (isDemo) {
+      saveDemoTasks(updated);
+      return;
+    }
+    setTasks(updated);
+    axios.delete(`${API}/tasks/${task._id}`, authHeaders).catch((err) => {
+      setError(err.response?.data?.message || "Could not delete task.");
+    });
   };
 
   const filteredTasks = searchQuery
@@ -272,7 +284,7 @@ export default function MyTasksPage() {
                 ) : (
                   items.map((t) => (
                     <div key={t._id} style={{ padding: "0.8rem", borderRadius: 12, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)", display: "grid", gap: "0.45rem" }}>
-                      <div style={{ fontSize: "0.88rem", fontWeight: 600 }}>{t.title}</div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}><div style={{ fontSize: "0.88rem", fontWeight: 600 }}>{t.title}</div><button type="button" onClick={() => deleteTask(t)} title="Delete task" aria-label="Delete task" style={{ background: "transparent", border: "none", color: "#fca5a5", cursor: "pointer", padding: "0.15rem 0.25rem", fontSize: "0.9rem", lineHeight: 1, flexShrink: 0 }}>🗑</button></div>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.4rem", fontSize: "0.72rem", color: "var(--text-muted)" }}>
                         <span style={{ textTransform: "capitalize" }}>{t.priority || "medium"}</span>
                         {t.dueDate && <span>Due {new Date(t.dueDate).toLocaleDateString()}</span>}
