@@ -154,10 +154,14 @@ export default function AppLayout({ children }) {
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const isDemo = isDemoUser(user);
-  const avatarKey = !isDemo && (user?._id || user?.email)
-    ? `workloom_avatar_${user._id || user.email}`
+  const avatarKey = !isDemo && (user?._id || user?.id || user?.email)
+    ? `workloom_avatar_${user._id || user.id || user.email}`
     : null;
-  const readAvatar = () => (avatarKey ? localStorage.getItem(avatarKey) || "" : "");
+  const readAvatar = () => {
+    if (isDemo) return "";
+    if (user?.avatar) return user.avatar;
+    return avatarKey ? localStorage.getItem(avatarKey) || "" : "";
+  };
 
   const [avatar, setAvatar] = useState(readAvatar);
   const [hasUnread, setHasUnread] = useState(() => localStorage.getItem("workloom_unread_inbox") === "1");
@@ -177,7 +181,7 @@ export default function AppLayout({ children }) {
       window.removeEventListener("storage", syncAvatar);
       window.removeEventListener("storage", syncUnread);
     };
-  }, [avatarKey]);
+  }, [avatarKey, user?.avatar, isDemo]);
 
   // Clear unread dot automatically when visiting /inbox
   useEffect(() => {
