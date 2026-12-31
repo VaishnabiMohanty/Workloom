@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import axios from "axios";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import AppLayout from "../components/AppLayout";
@@ -27,8 +28,10 @@ function ChevronIcon({ open }) {
   );
 }
 
+const API = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+
 export default function SettingsPage() {
-  const { user } = useAuth();
+  const { user, token, setUser } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const isLight = theme === "light";
   const fileInputRef = useRef(null);
@@ -45,9 +48,13 @@ export default function SettingsPage() {
     setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const isDemo = isDemoUser(user);
+  const profileKey = !isDemo && (user?._id || user?.id || user?.email)
+    ? `workloom_profile_${user._id || user.id || user.email}`
+    : null;
   const savedProfile = (() => {
     try {
-      return JSON.parse(localStorage.getItem("workloom_profile")) || {};
+      return profileKey ? JSON.parse(localStorage.getItem(profileKey) || "{}") : {};
     } catch {
       return {};
     }
@@ -63,8 +70,7 @@ export default function SettingsPage() {
   const [jobTitle, setJobTitle] = useState(savedProfile.jobTitle || "");
   const [department, setDepartment] = useState(savedProfile.department || "");
   const [location, setLocation] = useState(savedProfile.location || "");
-  const [bio, setBio] = useState(savedProfile.bio || localStorage.getItem("workloom_bio") || "");
-  const isDemo = isDemoUser(user);
+  const [bio, setBio] = useState(savedProfile.bio || "");
   const avatarKey = !isDemo && (user?._id || user?.email) ? `workloom_avatar_${user._id || user.email}` : null;
   const [avatar, setAvatar] = useState(() => (avatarKey ? localStorage.getItem(avatarKey) || "" : ""));
   const [profileMsg, setProfileMsg] = useState("");
@@ -144,10 +150,11 @@ export default function SettingsPage() {
     setTimeout(() => setProfileMsg(""), 2000);
   };
 
-  const handleSaveProfile = (e) => {
+  const handleSaveProfile = async (e) => {
     e.preventDefault();
+    const cleanName = name.trim() || user?.name || "";
     const payload = {
-      name: name.trim(),
+      name: cleanName,
       email: email.trim(),
       phone: phone.trim(),
       dob,
@@ -159,7 +166,30 @@ export default function SettingsPage() {
       bio: bio.trim(),
     };
     if (profileKey) localStorage.setItem(profileKey, JSON.stringify(payload));
-    localStorage.setItem("workloom_bio", payload.bio);
+
+    // Immediately update AuthContext + localStorage so top-right corner updates right away
+    const updatedUser = { ...user, name: cleanName, ...(avatar ? { avatar } : {}) };
+    if (typeof setUser === "function") setUser(updatedUser);
+    localStorage.setItem("user", JSON.stringify(updatedUser));
+    window.dispatchEvent(new Event("workloom-avatar-updated"));
+
+    if (!isDemo) {
+      try {
+        const activeToken = token || localStorage.getItem("token");
+        const res = await axios.patch(
+          `${API}/auth/me`,
+          { name: cleanName, avatar },
+          activeToken ? { headers: { Authorization: `Bearer ${activeToken}` } } : {}
+        );
+        if (res.data?.user) {
+          if (typeof setUser === "function") setUser(res.data.user);
+          localStorage.setItem("user", JSON.stringify(res.data.user));
+        }
+      } catch (err) {
+        console.error("Failed to save profile to server:", err);
+      }
+    }
+
     setProfileMsg("Profile details saved!");
     setTimeout(() => setProfileMsg(""), 2500);
   };
