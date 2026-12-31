@@ -172,25 +172,35 @@ export default function TeamsPage() {
                   {/* Avatar Row */}
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.75rem" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
-                      {shown.map((m) => (
-                        <div
-                          key={m._id || m.email || m.name}
-                          title={m.name || "Member"}
-                          style={{
-                            width: 34,
-                            height: 34,
-                            borderRadius: "50%",
-                            display: "grid",
-                            placeItems: "center",
-                            fontSize: "0.72rem",
-                            fontWeight: 700,
-                            background: "linear-gradient(135deg, rgba(168,85,247,0.65), rgba(255,138,101,0.7))",
-                            border: "2px solid rgba(255,255,255,0.28)",
-                          }}
-                        >
-                          {(m.name || "U").slice(0, 2).toUpperCase()}
-                        </div>
-                      ))}
+                      {shown.map((m) => {
+                        const isMe = !isDemo && (m._id === user?._id || m._id === user?.id || (m.email && m.email === user?.email));
+                        const pic = m.avatar || (isMe ? user?.avatar : "") || "";
+                        const displayName = isMe ? (user?.name || m.name) : m.name;
+                        return (
+                          <div
+                            key={m._id || m.email || m.name}
+                            title={displayName || "Member"}
+                            style={{
+                              width: 34,
+                              height: 34,
+                              borderRadius: "50%",
+                              display: "grid",
+                              placeItems: "center",
+                              fontSize: "0.72rem",
+                              fontWeight: 700,
+                              overflow: "hidden",
+                              background: "linear-gradient(135deg, rgba(168,85,247,0.65), rgba(255,138,101,0.7))",
+                              border: "2px solid rgba(255,255,255,0.28)",
+                            }}
+                          >
+                            {pic ? (
+                              <img src={pic} alt={displayName || "Member"} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                            ) : (
+                              (displayName || "U").slice(0, 2).toUpperCase()
+                            )}
+                          </div>
+                        );
+                      })}
                       {extra > 0 && (
                         <div
                           style={{
