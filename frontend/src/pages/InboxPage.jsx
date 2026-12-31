@@ -28,6 +28,18 @@ export default function InboxPage() {
   const activeToken = token || localStorage.getItem("token");
   const authHeaders = activeToken ? { headers: { Authorization: `Bearer ${activeToken}` } } : {};
 
+  // Mark notifications as read whenever Inbox is opened
+  useEffect(() => {
+    if (isDemo || !activeToken) return;
+    axios
+      .patch(`${API}/notifications/read-all`, {}, authHeaders)
+      .then(() => {
+        localStorage.setItem("workloom_unread_inbox", "0");
+        window.dispatchEvent(new Event("workloom-unread-updated"));
+      })
+      .catch(() => {});
+  }, [isDemo, activeToken]);
+
   // Load teams & auto-select the first team immediately
   useEffect(() => {
     setError("");

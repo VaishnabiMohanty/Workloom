@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import axios from "axios";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
@@ -183,13 +184,43 @@ export default function AppLayout({ children }) {
     };
   }, [avatarKey, user?.avatar, isDemo]);
 
-  // Clear unread dot automatically when visiting /inbox
+  const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+  const activeTok = localStorage.getItem("token");
+
+  const checkUnreadNotifications = async () => {
+    if (isDemo || !activeTok) return;
+    try {
+      const res = await axios.get(`${API_URL}/notifications`, {
+        headers: { Authorization: `Bearer ${activeTok}` },
+      });
+      const unread = (res.data?.unreadCount || 0) > 0;
+      localStorage.setItem("workloom_unread_inbox", unread ? "1" : "0");
+      setHasUnread(unread);
+    } catch {
+      // ignore transient network errors
+    }
+  };
+
+  // Poll backend notifications so red dot works across tabs & refreshes
+  useEffect(() => {
+    if (isDemo || !activeTok) return;
+    checkUnreadNotifications();
+    const timer = setInterval(checkUnreadNotifications, 10000);
+    return () => clearInterval(timer);
+  }, [isDemo, activeTok]);
+
+  // Clear unread dot in DB + UI automatically when visiting /inbox
   useEffect(() => {
     if (location.pathname === "/inbox") {
       localStorage.setItem("workloom_unread_inbox", "0");
       setHasUnread(false);
+      if (!isDemo && activeTok) {
+        axios.patch(`${API_URL}/notifications/read-all`, {}, {
+          headers: { Authorization: `Bearer ${activeTok}` },
+        }).catch(() => {});
+      }
     }
-  }, [location.pathname]);
+  }, [location.pathname, isDemo, activeTok]);
 
   // Show red dot when a new message arrives while NOT on /inbox
   useEffect(() => {
