@@ -18,7 +18,7 @@ router.post("/", protect, async (req, res) => {
       message: message.trim(),
     });
 
-    const populated = await SupportTicket.findById(ticket._id).populate("user", "name email role");
+    const populated = await SupportTicket.findById(ticket._id).populate("user", "name email role avatar");
     res.status(201).json(populated);
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -30,7 +30,7 @@ router.get("/", protect, async (req, res) => {
   try {
     const filter = req.user.role === "admin" ? {} : { user: req.user._id };
     const tickets = await SupportTicket.find(filter)
-      .populate("user", "name email role")
+      .populate("user", "name email role avatar")
       .sort({ createdAt: -1 });
     res.json(tickets);
   } catch (err) {
@@ -52,7 +52,7 @@ router.patch("/:id/status", protect, async (req, res) => {
       req.params.id,
       { status },
       { new: true }
-    ).populate("user", "name email role");
+    ).populate("user", "name email role avatar");
 
     if (!ticket) return res.status(404).json({ message: "Ticket not found." });
     res.json(ticket);

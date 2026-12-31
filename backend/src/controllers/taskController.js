@@ -24,8 +24,8 @@ export const getTasks = async (req, res) => {
       }
 
       const tasks = await Task.find({ team: teamId })
-        .populate("assignee", "name email")
-        .populate("createdBy", "name email")
+        .populate("assignee", "name email avatar")
+        .populate("createdBy", "name email avatar")
         .sort({ order: 1, createdAt: -1 });
 
       return res.json(tasks);
@@ -38,8 +38,8 @@ export const getTasks = async (req, res) => {
         { assignee: req.user._id },
       ],
     })
-      .populate("assignee", "name email")
-      .populate("createdBy", "name email")
+      .populate("assignee", "name email avatar")
+      .populate("createdBy", "name email avatar")
       .sort({ order: 1, createdAt: -1 });
 
     res.json(tasks);
@@ -98,8 +98,8 @@ export const createTask = async (req, res) => {
       createdBy: req.user._id,
     });
 
-    await task.populate("assignee", "name email");
-    await task.populate("createdBy", "name email");
+    await task.populate("assignee", "name email avatar");
+    await task.populate("createdBy", "name email avatar");
     res.status(201).json(task);
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
@@ -148,8 +148,8 @@ export const updateTask = async (req, res) => {
     }
 
     await task.save();
-    await task.populate("assignee", "name email");
-    await task.populate("createdBy", "name email");
+    await task.populate("assignee", "name email avatar");
+    await task.populate("createdBy", "name email avatar");
     res.json(task);
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });

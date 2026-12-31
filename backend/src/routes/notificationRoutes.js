@@ -7,7 +7,7 @@ const router = express.Router();
 router.get("/", protect, async (req, res) => {
   try {
     const items = await Notification.find({ recipient: req.user._id })
-      .populate("actor", "name email")
+      .populate("actor", "name email avatar")
       .sort({ createdAt: -1 })
       .limit(50);
     const unreadCount = await Notification.countDocuments({ recipient: req.user._id, read: false });

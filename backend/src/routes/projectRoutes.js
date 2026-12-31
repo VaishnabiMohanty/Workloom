@@ -8,7 +8,7 @@ const router = express.Router();
 router.get("/", protect, async (req, res) => {
   try {
     const projects = await Project.find()
-      .populate("owner", "name email role")
+      .populate("owner", "name email role avatar")
       .populate("teams", "name")
       .sort({ createdAt: -1 });
     res.json(projects);
@@ -41,7 +41,7 @@ router.post("/", protect, requireRole("admin", "team_lead"), async (req, res) =>
 router.get("/:id", protect, async (req, res) => {
   try {
     const project = await Project.findById(req.params.id)
-      .populate("owner", "name email")
+      .populate("owner", "name email avatar")
       .populate("teams", "name");
     if (!project) return res.status(404).json({ message: "Project not found" });
     const tasks = await Task.find({ project: project._id }).catch(() => []);
