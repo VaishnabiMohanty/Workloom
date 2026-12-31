@@ -15,8 +15,8 @@ export const createTeam = async (req, res) => {
       members: [req.user._id],
     });
 
-    await team.populate("owner", "name email role");
-    await team.populate("members", "name email role");
+    await team.populate("owner", "name email role avatar");
+    await team.populate("members", "name email role avatar");
     res.status(201).json(team);
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
@@ -29,8 +29,8 @@ export const getMyTeams = async (req, res) => {
     const teams = await Team.find({
       $or: [{ owner: req.user._id }, { members: req.user._id }],
     })
-      .populate("owner", "name email role")
-      .populate("members", "name email role")
+      .populate("owner", "name email role avatar")
+      .populate("members", "name email role avatar")
       .sort({ createdAt: -1 });
 
     res.json(teams);
@@ -69,8 +69,8 @@ export const addMember = async (req, res) => {
 
     team.members.push(userToAdd._id);
     await team.save();
-    await team.populate("owner", "name email role");
-    await team.populate("members", "name email role");
+    await team.populate("owner", "name email role avatar");
+    await team.populate("members", "name email role avatar");
 
     res.json(team);
   } catch (error) {
@@ -97,8 +97,8 @@ export const leaveTeam = async (req, res) => {
 
     team.members = team.members.filter((id) => id.toString() !== req.user._id.toString());
     await team.save();
-    await team.populate("owner", "name email role");
-    await team.populate("members", "name email role");
+    await team.populate("owner", "name email role avatar");
+    await team.populate("members", "name email role avatar");
 
     res.json({ message: "Left team successfully", team });
   } catch (error) {
@@ -126,8 +126,8 @@ export const removeMember = async (req, res) => {
 
     team.members = team.members.filter((id) => id.toString() !== req.params.userId.toString());
     await team.save();
-    await team.populate("owner", "name email role");
-    await team.populate("members", "name email role");
+    await team.populate("owner", "name email role avatar");
+    await team.populate("members", "name email role avatar");
 
     res.json({ message: "Member removed successfully", team });
   } catch (error) {
