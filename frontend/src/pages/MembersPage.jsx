@@ -5,6 +5,7 @@ import { useTheme } from "../context/ThemeContext";
 import AppLayout from "../components/AppLayout";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+const NEW_TEAM_VALUE = "__new__";
 
 export default function MembersPage() {
   const { user, token } = useAuth();
@@ -14,6 +15,8 @@ export default function MembersPage() {
   const [members, setMembers] = useState([]);
   const [teams, setTeams] = useState([]);
   const [selectedTeamId, setSelectedTeamId] = useState("");
+  const [newTeamName, setNewTeamName] = useState("");
+  const [creatingTeam, setCreatingTeam] = useState(false);
   const [q, setQ] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -42,6 +45,36 @@ export default function MembersPage() {
     load(q);
   }, [q]);
 
+  const isCreatingNew = selectedTeamId === NEW_TEAM_VALUE;
+
+  const createNewTeam = async () => {
+    const cleanName = newTeamName.trim();
+    if (!cleanName) {
+      setError("Please enter a name for the new team.");
+      return null;
+    }
+    setCreatingTeam(true);
+    setError("");
+    try {
+      const res = await axios.post(`${API}/teams`, { name: cleanName }, authHeaders);
+      const created = res.data?.team || res.data;
+      if (!created?._id) {
+        setError("Team created, but could not load it. Please refresh.");
+        return null;
+      }
+      setTeams((prev) => [created, ...prev]);
+      setSelectedTeamId(created._id);
+      setNewTeamName("");
+      setSuccess(`Team "${created.name}" created.`);
+      return created;
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not create new team.");
+      return null;
+    } finally {
+      setCreatingTeam(false);
+    }
+  };
+
   const updateRole = async (id, role) => {
     setError("");
     setSuccess("");
@@ -57,18 +90,26 @@ export default function MembersPage() {
   const addMemberToTeam = async (member) => {
     setError("");
     setSuccess("");
-    if (!selectedTeamId) {
-      setError("Please select a team first (or create one on the Teams page).");
+    let targetTeamId = selectedTeamId;
+    let targetTeamName = teams.find((t) => t._id === selectedTeamId)?.name || "team";
+
+    if (isCreatingNew) {
+      const created = await createNewTeam();
+      if (!created) return;
+      targetTeamId = created._id;
+      targetTeamName = created.name;
+    } else if (!targetTeamId) {
+      setError("Please select an existing team or choose '+ New Team...'.");
       return;
     }
+
     try {
       await axios.post(
-        `${API}/teams/${selectedTeamId}/members`,
+        `${API}/teams/${targetTeamId}/members`,
         { email: member.email, userId: member._id },
         authHeaders
       );
-      const teamName = teams.find((t) => t._id === selectedTeamId)?.name || "team";
-      setSuccess(`${member.name} added to ${teamName}.`);
+      setSuccess(`${member.name} added to ${targetTeamName}.`);
       load(q);
     } catch (err) {
       setError(err.response?.data?.message || "Could not add member to team.");
@@ -106,7 +147,7 @@ export default function MembersPage() {
     color: isLight ? "#1e1b4b" : "#f5f3ff",
   };
 
-  const selectedTeam = teams.find((t) => t._id === selectedTeamId);
+  const selectedTeam = isCreatingNew ? null : teams.find((t) => t._id === selectedTeamId);
   const isMemberInSelectedTeam = (memberId) => {
     if (!selectedTeam) return false;
     return (selectedTeam.members || []).some((m) => (m._id || m) === memberId);
@@ -129,20 +170,54 @@ export default function MembersPage() {
           </div>
 
           <div style={{ display: "flex", gap: "0.65rem", flexWrap: "wrap", alignItems: "center" }}>
-            {teams.length > 0 && (
-              <select
-                className="input"
-                value={selectedTeamId}
-                onChange={(e) => setSelectedTeamId(e.target.value)}
-                style={{ width: 190, colorScheme: isLight ? "light" : "dark" }}
-              >
-                {teams.map((t) => (
-                  <option key={t._id} value={t._id} style={optionStyle}>
-                    Team: {t.name}
-                  </option>
-                ))}
-              </select>
+            <select
+              className="input"
+              value={selectedTeamId}
+              onChange={(e) => {
+                setSelectedTeamId(e.target.value);
+                setError("");
+                setSuccess("");
+              }}
+              style={{ width: 195, colorScheme: isLight ? "light" : "dark" }}
+            >
+              {teams.map((t) => (
+                <option key={t._id} value={t._id} style={optionStyle}>
+                  Team: {t.name}
+                </option>
+              ))}
+              <option value={NEW_TEAM_VALUE} style={optionStyle}>
+                + New Team...
+              </option>
+            </select>
+
+            {isCreatingNew && (
+              <div style={{ display: "flex", gap: "0.45rem", alignItems: "center" }}>
+                <input
+                  className="input"
+                  placeholder="Enter new team name..."
+                  value={newTeamName}
+                  onChange={(e) => setNewTeamName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      createNewTeam();
+                    }
+                  }}
+                  style={{ width: 200 }}
+                  autoFocus
+                />
+                <button
+                  type="button"
+                  className="btn btn-coral"
+                  disabled={creatingTeam}
+                  onClick={createNewTeam}
+                  style={{ whiteSpace: "nowrap", fontSize: "0.8rem", padding: "0.5rem 0.85rem" }}
+                >
+                  {creatingTeam ? "Creating..." : "Create"}
+                </button>
+              </div>
             )}
+
             {selectedTeam && !isOwnerOfSelectedTeam(user?._id) && (
               <button
                 type="button"
