@@ -383,9 +383,19 @@ export default function TasksPage() {
                           fontWeight: 800,
                           background: "linear-gradient(135deg, rgba(168,85,247,0.65), rgba(255,138,101,0.7))",
                           flexShrink: 0,
+                          overflow: "hidden",
                         }}
                       >
-                        {(m.name || "U").slice(0, 2).toUpperCase()}
+                        {(() => {
+                          const isMe = m._id === user?._id || m._id === user?.id || (m.email && m.email === user?.email);
+                          const pic = m.avatar || (isMe ? user?.avatar : "") || "";
+                          const displayName = isMe ? (user?.name || m.name) : m.name;
+                          return pic ? (
+                            <img src={pic} alt={displayName || "Member"} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                          ) : (
+                            (displayName || "U").slice(0, 2).toUpperCase()
+                          );
+                        })()}
                       </div>
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div style={{ fontWeight: 700, fontSize: "0.9rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
